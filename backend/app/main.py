@@ -1,20 +1,28 @@
 from contextlib import asynccontextmanager
 
+import httpx
 from fastapi import FastAPI
 
 from app.api.health import router
+from app.api.policies import router as policy_router
+from app.services.policies import PolicyClient
+from app.core.config import SoapSettings
 from app.db.connection import create_pool
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    settings = SoapSettings.from_env()
     pool = await create_pool()
     app.state.pool = pool
     try:
-        yield
+        async with httpx.AsyncClient(timeout=settings.timeout_seconds) as http:
+            app.state.policies = PolicyClient(http, settings)
+            yield
     finally:
         await pool.close()
 
 
 app = FastAPI(title="StarrHealth", lifespan=lifespan)
 app.include_router(router)
+app.include_router(policy_router)

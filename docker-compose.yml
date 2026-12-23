@@ -18,6 +18,12 @@ services:
     environment:
       <<: *database
       POSTGRES_HOST: db
+      SOAP_ENDPOINT_URL:
+      SOAP_TIMEOUT_SECONDS:
+      SOAP_MAX_ATTEMPTS:
+      SOAP_BACKOFF_SECONDS:
+      SOAP_USERNAME: ${SOAP_USERNAME:-}
+      SOAP_PASSWORD: ${SOAP_PASSWORD:-}
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:

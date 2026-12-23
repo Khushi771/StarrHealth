@@ -1,0 +1,71 @@
+import asyncio
+from time import monotonic
+
+import httpx
+from lxml import etree as xml
+from pydantic import ValidationError
+
+from app.core.config import SoapSettings
+from app.core.soap_constants import (
+    GET_POLICY, LOGIN, REFRESH_MARGIN_SECONDS, SESSION_CALL_LIMIT,
+    SESSION_EXPIRED, SESSION_TTL_SECONDS,
+)
+from app.schemas.policy import Policy
+from app.services.soap import CoreError, call
+
+
+class PolicyClient:
+    """Share one sandbox session per API process, never across applications."""
+
+    def __init__(self, http: httpx.AsyncClient, settings: SoapSettings):
+        self.http = http
+        self.settings = settings
+        self._lock = asyncio.Lock()
+        self._token = ""
+        self._expires = 0.0
+        self._uses = 0
+
+    async def _session(self, expired: str = "") -> str:
+        # Only login is serialized. Concurrent lookups can still run in parallel.
+        async with self._lock:
+            if not self.settings.username or not self.settings.password:
+                raise CoreError("NOT_CONFIGURED")
+            if self._token == expired or monotonic() >= self._expires or self._uses >= SESSION_CALL_LIMIT - 1:
+                start = monotonic()
+                reply = await call(
+                    self.http, self.settings, LOGIN,
+                    Username=self.settings.username,
+                    Password=self.settings.password.get_secret_value(),
+                )
+                token = reply.findtext("{*}SessionToken")
+                ttl = reply.findtext("{*}ExpiresInSeconds", str(SESSION_TTL_SECONDS))
+                if not token or not ttl.isdigit() or int(ttl) <= REFRESH_MARGIN_SECONDS:
+                    raise CoreError("INVALID_RESPONSE")
+                self._token = token
+                self._expires = start + min(int(ttl), SESSION_TTL_SECONDS) - REFRESH_MARGIN_SECONDS
+                self._uses = 0
+            self._uses += 1
+            return self._token
+
+    async def lookup(self, number: str) -> Policy:
+        token = await self._session()
+        try:
+            return await self._fetch(number, token)
+        except CoreError as exc:
+            if str(exc) != SESSION_EXPIRED:
+                raise
+        return await self._fetch(number, await self._session(expired=token))
+
+    async def _fetch(self, number: str, token: str) -> Policy:
+        reply = await call(self.http, self.settings, GET_POLICY, SessionToken=token, PolicyNumber=number)
+        node = reply.find("{*}Policy")
+        if node is None:
+            raise CoreError("INVALID_RESPONSE")
+        fields = {xml.QName(child).localname: child.text for child in node}
+        try:
+            policy = Policy.model_validate(fields)
+        except ValidationError:
+            raise CoreError("INVALID_RESPONSE") from None
+        if policy.policy_number != number:
+            raise CoreError("INVALID_RESPONSE")
+        return policy
