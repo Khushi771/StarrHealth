@@ -1,6 +1,6 @@
 # StarrHealth
 
-StarrHealth currently supports PostgreSQL health checks, read-only SOAP policy lookup and standalone document extraction benchmarks. The [implementation plan](implementation_plan.md) describes the planned claims workflow.
+StarrHealth currently supports PostgreSQL health checks, read-only SOAP policy lookup async synthetic claim processing and offline benchmarks. The [implementation plan](implementation_plan.md) describes the planned claims workflow.
 
 ## Development checks
 
@@ -81,3 +81,41 @@ Read the [Gemini comparison](docs/gemini-benchmark.md). From the project root wi
 - Hosted extraction — set GEMINI_KEY in the ignored .env and run `.venv/bin/python -m evaluations.gemini_run`. This sends the supplied synthetic images to Google and may incur API charges. It resumes from data/ocr/gemini-3.1-flash-lite and checks the request digest before reusing results. Never commit raw caches.
 
 The runner uses the first-party REST API through httpx. One request includes all pages for one claim. Keep the benchmark separate from production processing. Real claim data requires a verified India-only deployment boundary.
+
+## Day 1, feature 5 — Reproducible evaluations
+
+Run from the project root with the synthetic ZIP and the saved Flash-Lite results.
+
+```sh
+.venv/bin/python -m evaluations.run
+```
+
+This offline run uses no API credits. It writes a timestamped report under ignored `data/evaluations/`. The manifest records input and scorer hashes, model, token rates, commit and UTC start time. Use `--inr-per-usd 90` for an illustrative conversion or supply your own rate. The recorded latency and costs describe the original extraction calls. Replay itself makes no paid requests.
+
+Names and diagnoses use case-insensitive word tokens. Dates use exact ISO strings and rupees use decimal equality. For the five populated gold fields, an incorrect prediction adds one false positive and one false negative. A missing prediction adds one false negative. Macro F1 averages the five F1 scores. Failed cases stay in the denominator. Reports list field names and claim IDs without raw field values.
+
+### Live mode once the evaluation hook is deployed
+
+Prepare a private JSON object keyed by claim ID. Each value must contain a boolean `network` and a `files` array of accessible URLs in index order. Provide all 20 entries and record the network assumption because the supplied index omits it. Use an isolated test deployment with the evaluation hook enabled and an empty run namespace. Live submissions may trigger paid extraction.
+
+```sh
+.venv/bin/python -m evaluations.run --endpoint http://127.0.0.1:8000 --inputs data/inputs.json --rules-version v1
+```
+
+The runner submits packets sequentially and polls the returned URLs. The declared rules version is report metadata. Configure that version on the server. Decision accuracy covers all 20 cases. Payable MAE and worst error use valid amounts including queries, with coverage and exact matches reported separately. Failed claims produce a nonzero exit after saving the report. The hook provides end-to-end timing only. Internal stage timing and costs require worker telemetry. Fraud scores need independent flag labels.
+
+## Day 1, feature 6 — Process a synthetic claim
+
+Configure SOAP credentials and GEMINI_KEY in the local .env. Start Compose as above with the API, database and worker. The API creates the claim_jobs table on startup, including for existing volumes. Keep the application on localhost. Uploads are unauthenticated and send pages to Gemini. Use synthetic data only.
+
+With the evaluation environment and claims ZIP installed, run:
+
+```sh
+.venv/bin/python -m evaluations.demo
+```
+
+This sends the first packet to POST /api/claims/upload as multipart files with claim_id and policy_number. The optional network flag stays unknown when absent. Uploads accept readable PDF, JPEG and PNG documents with limits of 40 pages, 12 MiB for the original packet and 12 MiB for its rendered images. The API renders before returning 202. Each new job may incur model charges.
+
+Poll the returned status_url with GET. The worker runs SOAP lookup and Gemini extraction concurrently. Ready means extraction and policy lookup completed. Decimal amounts are strings. Source references index the pages array starting at 1. Inspect printed total_billed separately from line_total. Only impossible dates and arithmetic discrepancies are checked so far. No payable calculation, officer approval, decision submission or evaluation hook is included.
+
+PostgreSQL stores rendered pages, filenames, policy details and results until manually cleared. Reusing an ID with the same ordered bytes, policy and network flag returns its existing job, even if failed. Changed inputs return 409. A worker can reclaim a job after five minutes. Transient failures retry the entire job up to three total attempts, so retries can incur additional extraction charges. The demo checks the returned fields locally against gold after processing.

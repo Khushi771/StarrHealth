@@ -1,0 +1,81 @@
+import unittest
+
+import httpx
+
+from evaluations.hook import poll
+from evaluations.metrics import evaluate, latency
+
+FIELDS = dict(
+    patient_name="Example Member",
+    admission_date="2026-01-01",
+    discharge_date="2026-01-03",
+    diagnosis="Dengue",
+    total_billed=100,
+)
+GOLD = [dict(claim_id="A", **FIELDS, decision="query", payable_amount=70)]
+
+
+class MetricTests(unittest.TestCase):
+    def test_extraction_only(self):
+        report = evaluate(GOLD, {"A": {"fields": FIELDS}})
+        self.assertEqual(report["macro_f1"], 1)
+        self.assertIsNone(report["adjudication"])
+
+    def test_missing_and_wrong(self):
+        values = dict(FIELDS, patient_name=None, diagnosis="Other")
+        report = evaluate(GOLD, {"A": {"fields": values}})
+        self.assertEqual(report["fields"]["patient_name"]["fp"], 0)
+        self.assertEqual(report["fields"]["patient_name"]["fn"], 1)
+        self.assertEqual(report["fields"]["diagnosis"]["fp"], 1)
+        self.assertEqual(report["fields"]["diagnosis"]["fn"], 1)
+
+    def test_failed_claim_kept_in_denominator(self):
+        gold = GOLD + [dict(GOLD[0], claim_id="B")]
+        report = evaluate(
+            gold, {"A": dict(fields=FIELDS, decision="query", payable_amount=70)}, adjudicated=True
+        )
+        self.assertEqual(report["failed"], 1)
+        self.assertAlmostEqual(report["macro_f1"], 2 / 3)
+        self.assertEqual(report["adjudication"]["decision_accuracy"], 0.5)
+        self.assertEqual(report["adjudication"]["amounts_scored"], 1)
+        self.assertEqual(report["adjudication"]["exact_amounts"], 1)
+
+    def test_query_keeps_payable(self):
+        result = dict(fields=FIELDS, decision="partial", payable_amount=69.95)
+        metrics = evaluate(GOLD, {"A": result}, adjudicated=True)["adjudication"]
+        self.assertEqual(metrics["mae_inr"], 0.05)
+        self.assertEqual(metrics["confusion_matrix"]["query"]["partial"], 1)
+
+    def test_percentiles(self):
+        self.assertEqual(latency(range(1, 21)), dict(samples=20, p50=10.5, p95=19))
+
+
+class HookTests(unittest.TestCase):
+    def test_poll(self):
+        result = dict(fields=FIELDS, decision="query", payable_amount=70, fraud_flags=[])
+        replies = iter(
+            [
+                {"status_url": "/status/A"},
+                {"status": "queued"},
+                {"status": "processing"},
+                {"status": "ready", "result": result},
+            ]
+        )
+
+        def handler(request):
+            return httpx.Response(200, json=next(replies))
+
+        with httpx.Client(
+            base_url="https://example.org", transport=httpx.MockTransport(handler)
+        ) as client:
+            self.assertEqual(poll(client, {}, interval=0), result)
+
+    def test_reject_foreign_status_url(self):
+        def handler(request):
+            return httpx.Response(202, json={"status_url": "https://other.example/status"})
+
+        with httpx.Client(
+            base_url="https://example.org", transport=httpx.MockTransport(handler)
+        ) as client:
+            with self.assertRaises(ValueError):
+                poll(client, {})
