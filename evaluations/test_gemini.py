@@ -40,3 +40,25 @@ class GeminiTests(unittest.TestCase):
         with httpx.Client(transport=httpx.MockTransport(blocked)) as client:
             with self.assertRaisesRegex(RuntimeError, "No generation quota"):
                 extract(client, {}, MODEL)
+
+    def test_configurable_model_and_timeout(self):
+        from backend.app.core.gemini import GeminiSettings
+
+        settings = GeminiSettings.from_env(
+            {"GEMINI_MODEL": "gemini-test", "GEMINI_TIMEOUT_SECONDS": "45"}
+        )
+        self.assertEqual(settings.model, "gemini-test")
+        self.assertEqual(settings.timeout_seconds, 45)
+        for invalid in (
+            {"GEMINI_MODEL": "../invalid"},
+            {"GEMINI_MODEL": "gemini-test", "GEMINI_TIMEOUT_SECONDS": "0"},
+        ):
+            with self.assertRaises(ValueError):
+                GeminiSettings.from_env(invalid)
+
+    def test_required_model(self):
+        from backend.app.core.gemini import GeminiSettings
+
+        for env in ({}, {"GEMINI_MODEL": ""}, {"GEMINI_MODEL": "  "}):
+            with self.assertRaisesRegex(ValueError, "GEMINI_MODEL is required"):
+                GeminiSettings.from_env(env)

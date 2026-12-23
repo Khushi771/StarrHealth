@@ -119,3 +119,18 @@ This sends the first packet to POST /api/claims/upload as multipart files with c
 Poll the returned status_url with GET. The worker runs SOAP lookup and Gemini extraction concurrently. Ready means extraction and policy lookup completed. Decimal amounts are strings. Source references index the pages array starting at 1. Inspect printed total_billed separately from line_total. Only impossible dates and arithmetic discrepancies are checked so far. No payable calculation, officer approval, decision submission or evaluation hook is included.
 
 PostgreSQL stores rendered pages, filenames, policy details and results until manually cleared. Reusing an ID with the same ordered bytes, policy and network flag returns its existing job, even if failed. Changed inputs return 409. A worker can reclaim a job after five minutes. Transient failures retry the entire job up to three total attempts, so retries can incur additional extraction charges. The demo checks the returned fields locally against gold after processing.
+
+## Day 2, feature 1 — Page classification and structured extraction
+
+The demo now uses CLM001-v2 to preserve the original Day 1 job. Existing IDs return their saved results. For new uploads the worker uses one Flash-Lite request per attempt and records `result.extraction_version` as `pages-v2`. The standalone Day 1 scorer still measures the original benchmark schema.
+
+- Top-level `pages` maps packet positions to the uploaded filename and original file page. Page numbers start at 1.
+- `result.extraction.pages` retains observations for each bill, discharge summary, prescription, ID or other page. Lab reports use subtype `lab_report`. Missing evidence remains null.
+- `result.extraction.sources` maps each consolidated field to a packet page. The first populated discharge observation supplies clinical and patient fields when available. The first bill total takes priority for total billed. Otherwise use the first populated observation in input order. Conflicting values remain on their respective pages.
+- `result.extraction.lines` contains categorized charges with bill page references. Categories are descriptive. Policy exclusions and financial eligibility require separate rules.
+
+The worker rejects missing, repeated or out-of-order page numbers and charges pointing outside bill pages. This validates reference structure only. Cross-document conflict detection and duplicate matching remain separate work.
+
+### Gemini configuration
+
+Set `GEMINI_MODEL`, `GEMINI_TIMEOUT_SECONDS` and `GEMINI_KEY` in the root `.env`. The worker and benchmarks require an explicit model. The example file selects Gemini 3.1 Flash-Lite. The request timeout defaults to 90 seconds. Exported environment variables take precedence. Recreate the worker after changes with `docker compose up -d --build worker`. Benchmark caches are separate for each model. The existing cost estimates use Flash-Lite rates.

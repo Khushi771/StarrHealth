@@ -6,7 +6,8 @@ import os
 import httpx
 
 from app.core.config import SoapSettings
-from app.core.gemini import MODEL
+from app.core.gemini import worker_settings
+from app.core.gemini_constants import EXTRACTION_VERSION
 from app.core.soap_constants import POLICY_NOT_FOUND
 from app.db.claims import acquire, finish
 from app.db.connection import create_pool
@@ -25,7 +26,8 @@ async def process(job, policies, http, key):
     return dict(
         policy=policy.result().model_dump(mode="json"),
         extraction=result.model_dump(mode="json"),
-        model=MODEL,
+        model=worker_settings().model,
+        extraction_version=EXTRACTION_VERSION,
         usage=usage,
         **reconcile(result),
     )
@@ -61,6 +63,7 @@ async def handle(pool, job, policies, http, key):
 
 
 async def main():
+    worker_settings()  # Validate before claiming jobs.
     settings = SoapSettings.from_env()
     pool = await create_pool()
     key = os.getenv("GEMINI_KEY")

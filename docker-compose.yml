@@ -39,6 +39,8 @@ services:
     command: ["python", "-m", "app.worker"]
     environment:
       <<: *application
+      GEMINI_MODEL:
+      GEMINI_TIMEOUT_SECONDS:
       GEMINI_KEY: ${GEMINI_KEY:-}
     depends_on:
       api:

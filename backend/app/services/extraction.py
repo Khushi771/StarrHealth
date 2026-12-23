@@ -3,18 +3,24 @@ from decimal import Decimal
 
 import httpx
 
-from app.core.gemini import MODEL, URL, payload
-from app.schemas.claim import Extraction
+from app.core.gemini import page_payload, worker_settings
+from app.core.gemini_constants import GEMINI_URL
+from app.schemas.claim import Extraction, PageExtraction
 
 
 async def extract(http: httpx.AsyncClient, key: str, pages: list[bytes]) -> tuple[Extraction, dict]:
+    settings = worker_settings()
     response = await http.post(
-        URL.format(model=MODEL), headers={"x-goog-api-key": key}, json=payload(pages), timeout=90
+        GEMINI_URL.format(model=settings.model),
+        headers={"x-goog-api-key": key},
+        json=page_payload(pages),
+        timeout=settings.timeout_seconds,
     )
     response.raise_for_status()
     body = response.json()
     text = body["candidates"][0]["content"]["parts"][-1]["text"]
-    result = Extraction.model_validate(json.loads(text, parse_float=Decimal))
+    packet = PageExtraction.model_validate(json.loads(text, parse_float=Decimal))
+    result = packet.consolidate(len(pages))
     result.validate_pages(len(pages))
     return result, body["usageMetadata"]
 

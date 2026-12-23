@@ -17,7 +17,7 @@ def main():
         files = [("files", (name, archive.read(f"claims/{key}/{name}"))) for name in row["files"]]
         gold = next(g for g in json.loads(archive.read("gold_set_20.json")) if g["claim_id"] == key)
     with httpx.Client(base_url="http://127.0.0.1:8000", timeout=30) as client:
-        data = {"claim_id": key, "policy_number": row["policy_number"]}
+        data = {"claim_id": f"{key}-v2", "policy_number": row["policy_number"]}
         url = (
             client.post("/api/claims/upload", data=data, files=files)
             .raise_for_status()
@@ -34,6 +34,7 @@ def main():
                 if result["policy"]["policy_number"] != row["policy_number"]:
                     raise ValueError("Unexpected policy")
                 print("Pages", len(job["pages"]), "attempts", job["attempts"])
+                print("Document types", [p["document_type"] for p in fields["pages"]])
                 print("Gold matches", sum(matches(f, fields[f], gold[f]) for f in FIELDS))
                 print(
                     "Lines",

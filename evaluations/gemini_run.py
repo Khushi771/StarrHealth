@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import os
 import time
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
@@ -10,18 +11,21 @@ from concurrent.futures import ThreadPoolExecutor
 import httpx
 from dotenv import dotenv_values
 
-from backend.app.core.gemini import MODEL, URL
+from backend.app.core.gemini import GeminiSettings
 from backend.app.core.gemini import payload as payload
+from backend.app.core.gemini_constants import GEMINI_URL
 from evaluations.cache import save_json
 from evaluations.dataset import CACHE, PACK, cohort, render_page
 
+SETTINGS = GeminiSettings.from_env({**dotenv_values(".env"), **os.environ})
+MODEL = SETTINGS.model
 OUTPUT = CACHE / MODEL
 
 
 def extract(client, body, model):
     for attempt in range(4):
         start = time.monotonic()
-        response = client.post(URL.format(model=model), json=body)
+        response = client.post(GEMINI_URL.format(model=model), json=body)
         seconds = time.monotonic() - start
         if response.status_code == 429 and "limit: 0," in response.text:
             raise RuntimeError(f"No generation quota for {model}. Check AI Studio project limits.")
@@ -51,13 +55,13 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--model", choices=[MODEL], default=MODEL)
     model = parser.parse_args().model
-    key = dotenv_values(".env").get("GEMINI_KEY")
+    key = os.getenv("GEMINI_KEY") or dotenv_values(".env").get("GEMINI_KEY")
     if not key:
         raise SystemExit("Set GEMINI_KEY in .env")
     OUTPUT.mkdir(exist_ok=True, parents=True)
     with (
         zipfile.ZipFile(PACK) as archive,
-        httpx.Client(headers={"x-goog-api-key": key}, timeout=90) as client,
+        httpx.Client(headers={"x-goog-api-key": key}, timeout=SETTINGS.timeout_seconds) as client,
         ThreadPoolExecutor(3) as pool,
     ):
         pending = []
