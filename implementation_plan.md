@@ -48,7 +48,7 @@ flowchart TD
   R --> S
 ```
 
-Use Python 3.12, FastAPI, Pydantic v2, SQLAlchemy, asyncpg and Alembic. Run the worker as a separate process sharing PostgreSQL 16 with pgvector. Store originals and rendered pages in restricted India-hosted storage. Use React, TypeScript and Vite for the workbench, PyMuPDF and Pillow for rendering, OpenCV for difficult scans, and httpx with hardened lxml parsing for SOAP.
+Use Python 3.12, FastAPI, Pydantic v2, direct asyncpg queries. Run the worker as a separate process sharing PostgreSQL 16 with pgvector. Store originals and rendered pages in restricted India-hosted storage. Use React, TypeScript and Vite for the workbench, PyMuPDF and Pillow for rendering, OpenCV for difficult scans, and httpx with hardened lxml parsing for SOAP.
 
 Start with one database and a durable jobs table. Add a broker or approximate vector index only if measured contention or retrieval latency warrants it. Defer graph analytics, a full rules editor and dedicated administration screens.
 
@@ -218,7 +218,7 @@ Start M7 when the portal releases it. Defer optional chat, advanced search index
 
 **Discovery.** Shadow five officers across plan types. Ask where delays occur, how they verify mismatches, who authorizes overrides and which records establish remaining SI. Measure baseline median and p95 time by stage, rework, error severity and volume. Confirm the meaning of the reported four-day baseline before comparing it with pilot results.
 
-**Deployment.** Provide web, API, worker and PostgreSQL/pgvector services with persistent volumes, health checks, migrations and a documented restore test. A clean machine should start the configured stack with `docker compose up --build`. Supply placeholder-only environment settings for database, approved providers, SOAP endpoint and credentials, storage and evaluation flag. Exclude secrets, claims, gold labels, database dumps and raw traces from public Git. Verify the public repository and share the tested commit, setup guide and sanitized eval report.
+**Deployment.** Provide web, API, worker and PostgreSQL/pgvector services with persistent volumes, health checks and a documented restore test. A clean machine should start the configured stack with `docker compose up --build`. Supply placeholder-only environment settings for database, approved providers, SOAP endpoint and credentials, storage and evaluation flag. Exclude secrets, claims, gold labels, database dumps and raw traces from public Git. Verify the public repository and share the tested commit, setup guide and sanitized eval report.
 
 **India boundary.** Restrict originals, derived text, embeddings, inference, logs, backups and disaster recovery to approved India locations. Verify provider processing, retention, subcontractors and failover before transmitting any claim. If unverified, use approved local inference or hold for manual review. Restrict the supplied sandbox to synthetic testing. Require an approved core endpoint for real data. Enforce authenticated officer roles, least privilege, encrypted transport and storage, access logging, approved retention and deletion, and outbound allowlists. Disable the evaluation route outside the test deployment.
 
