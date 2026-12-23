@@ -13,8 +13,8 @@ async def lookup_policy(query: PolicyLookup, request: Request, response: Respons
     try:
         return await request.app.state.policies.lookup(query.policy_number)
     except CoreError as exc:
-        if str(exc) == POLICY_NOT_FOUND:
+        if exc.code == POLICY_NOT_FOUND:
             raise HTTPException(404, "Policy not found") from None
-        if str(exc) in {"NOT_CONFIGURED", "UNAVAILABLE", SYSTEM_BUSY}:
+        if exc.code in {"NOT_CONFIGURED", "UNAVAILABLE", SYSTEM_BUSY}:
             raise HTTPException(503, "Policy service unavailable") from None
         raise HTTPException(502, "Policy lookup failed") from None

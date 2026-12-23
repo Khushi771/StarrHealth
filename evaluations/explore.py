@@ -1,4 +1,5 @@
 """Read the synthetic ZIP locally. Only aggregate statistics leave this module."""
+
 import argparse
 import hashlib
 import json
@@ -20,10 +21,11 @@ def validate(index, gold, names):
         raise ValueError("Gold claim absent from index")
 
     expected = Counter(
-        f"claims/{row['claim_id']}/{filename}"
-        for row in index for filename in row["files"]
+        f"claims/{row['claim_id']}/{filename}" for row in index for filename in row["files"]
     )
-    actual = Counter(name for name in names if name.startswith("claims/") and not name.endswith("/"))
+    actual = Counter(
+        name for name in names if name.startswith("claims/") and not name.endswith("/")
+    )
     if expected != actual or any(count != 1 for count in expected.values()):
         raise ValueError("Missing, extra or repeated claim files")
     return sorted(expected)
@@ -57,7 +59,9 @@ def inspect_claims(archive, paths):
                     stats["pdf_pages"] += 1
                     stats["text_pages"] += bool(page.get_text().strip())
                     pix = page.get_pixmap(dpi=96, colorspace=pymupdf.csRGB)
-                    record_page(Image.frombytes("RGB", (pix.width, pix.height), pix.samples), claim_id)
+                    record_page(
+                        Image.frombytes("RGB", (pix.width, pix.height), pix.samples), claim_id
+                    )
         else:
             with Image.open(BytesIO(raw), formats=["JPEG", "PNG"]) as image:
                 stats[image.format] += 1
@@ -79,7 +83,9 @@ def report(archive):
         if name.startswith("policies/") and name.endswith(".pdf"):
             with pymupdf.open(stream=archive.read(name), filetype="pdf") as doc:
                 readable = sum(bool(p.get_text().strip()) for p in doc)
-                policies.append(f"- {name.split('/')[-1]} — {readable}/{len(doc)} pages contain text")
+                policies.append(
+                    f"- {name.split('/')[-1]} — {readable}/{len(doc)} pages contain text"
+                )
 
     approvals = [g for g in gold if g["decision"] == "approve"]
     reduced = sum(g["payable_amount"] < g["total_billed"] for g in approvals)
@@ -91,17 +97,17 @@ The index matches all {len(paths)} claim documents across {len(index)} claims. C
 | Measurement | Result |
 |---|---|
 | Files per claim × number of claims | {distribution(len(c["files"]) for c in index)} |
-| Claim files | {stats['pdf']} PDFs, {stats['JPEG']} JPEGs, {stats['PNG']} PNGs |
-| Total claim pages including photos | {stats['pages']} |
-| PDF pages with extractable text | {stats['text_pages']} of {stats['pdf_pages']} |
-| Repeated files by SHA-256 | {stats['repeated_files']} |
-| Repeated RGB pages at matching dimensions | {stats['repeated_pixels']} |
-| Additional occurrences within the same claim | {stats['within']} |
-| First occurrences in another claim | {stats['across']} |
+| Claim files | {stats["pdf"]} PDFs, {stats["JPEG"]} JPEGs, {stats["PNG"]} PNGs |
+| Total claim pages including photos | {stats["pages"]} |
+| PDF pages with extractable text | {stats["text_pages"]} of {stats["pdf_pages"]} |
+| Repeated files by SHA-256 | {stats["repeated_files"]} |
+| Repeated RGB pages at matching dimensions | {stats["repeated_pixels"]} |
+| Additional occurrences within the same claim | {stats["within"]} |
+| First occurrences in another claim | {stats["across"]} |
 | Claims with network flag in index | {sum("network" in c for c in index)} |
 | Gold labels | {len(gold)} of {len(index)} |
 | Decisions × count | {distribution(g["decision"] for g in gold)} |
-| Rejected claims | {sum(g['decision'] == 'reject' for g in gold)} |
+| Rejected claims | {sum(g["decision"] == "reject" for g in gold)} |
 | Approvals below billed amount | {reduced} of {len(approvals)} |
 | Queries with positive payable | {provisional} |
 

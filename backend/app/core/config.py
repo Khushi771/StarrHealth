@@ -2,6 +2,7 @@ import os
 
 from pydantic import BaseModel, Field, HttpUrl, SecretStr
 
+
 def database_settings() -> dict[str, str]:
     return {
         "host": os.getenv("POSTGRES_HOST", "localhost"),
@@ -9,6 +10,7 @@ def database_settings() -> dict[str, str]:
         "user": os.environ["POSTGRES_USER"],
         "password": os.environ["POSTGRES_PASSWORD"],
     }
+
 
 class SoapSettings(BaseModel):
     endpoint_url: HttpUrl

@@ -5,9 +5,9 @@ from fastapi import FastAPI
 
 from app.api.health import router
 from app.api.policies import router as policy_router
-from app.services.policies import PolicyClient
 from app.core.config import SoapSettings
 from app.db.connection import create_pool
+from app.services.policies import PolicyClient
 
 
 @asynccontextmanager

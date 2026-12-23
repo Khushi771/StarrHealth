@@ -1,4 +1,5 @@
 """SOAP 1.1 wire format and retries for read-only operations."""
+
 import asyncio
 
 import httpx
@@ -9,7 +10,11 @@ from app.core.soap_constants import CONTENT_TYPE, CORE, RETRYABLE_STATUS_CODES, 
 
 
 class CoreError(Exception):
-    pass
+    """Carry a stable fault code without exposing the SOAP response."""
+
+    def __init__(self, code: str):
+        super().__init__(code)
+        self.code = code
 
 
 def envelope(operation: str, fields: dict[str, str]) -> bytes:
@@ -24,12 +29,18 @@ def envelope(operation: str, fields: dict[str, str]) -> bytes:
 def parse_response(response: httpx.Response, operation: str) -> xml._Element:
     if response.status_code in RETRYABLE_STATUS_CODES:
         raise CoreError(SYSTEM_BUSY)
-    parser = xml.XMLParser(resolve_entities=False, load_dtd=False, no_network=True)
+    parser = xml.XMLParser(
+        resolve_entities=False,
+        load_dtd=False,
+        no_network=True,
+        remove_comments=True,
+        remove_pis=True,
+    )
     try:
         root = xml.fromstring(response.content, parser)
     except xml.XMLSyntaxError:
         raise CoreError("INVALID_RESPONSE") from None
-    if root.getroottree().docinfo.doctype:
+    if root.tag != f"{{{SOAP}}}Envelope" or root.getroottree().docinfo.doctype:
         raise CoreError("INVALID_RESPONSE")
 
     body = root.find(f"{{{SOAP}}}Body")
@@ -44,7 +55,9 @@ def parse_response(response: httpx.Response, operation: str) -> xml._Element:
     return payload
 
 
-async def call(client: httpx.AsyncClient, settings: SoapSettings, operation: str, **fields: str) -> xml._Element:
+async def call(
+    client: httpx.AsyncClient, settings: SoapSettings, operation: str, **fields: str
+) -> xml._Element:
     headers = {"Content-Type": CONTENT_TYPE, "SOAPAction": operation}
     for attempt in range(settings.max_attempts):
         try:
@@ -53,7 +66,7 @@ async def call(client: httpx.AsyncClient, settings: SoapSettings, operation: str
             )
             return parse_response(response, operation)
         except CoreError as exc:
-            if str(exc) != SYSTEM_BUSY:
+            if exc.code != SYSTEM_BUSY:
                 raise
         except httpx.TransportError:
             pass

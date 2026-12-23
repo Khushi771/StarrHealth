@@ -1,6 +1,21 @@
 # StarrHealth
 
-Day 1, feature 1 provides a FastAPI health endpoint backed by PostgreSQL 16 and pgvector. Claims processing is planned in [the implementation plan](implementation_plan.md).
+StarrHealth currently supports PostgreSQL health checks, read-only SOAP policy lookup and standalone document extraction benchmarks. The [implementation plan](implementation_plan.md) describes the planned claims workflow.
+
+## Development checks
+
+Use Python 3.11+ locally for evaluations. The API image runs Python 3.12. Run these commands from the repository root. The tests use synthetic fixtures and mocked services. They require no API keys or claims archive.
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements-dev.txt -r evaluations/requirements.txt
+.venv/bin/ruff check backend evaluations
+.venv/bin/ruff format --check backend evaluations
+.venv/bin/python -m unittest discover -s evaluations
+docker compose run --rm --no-deps --build api python -m unittest discover -s tests
+```
+
+The Compose command requires Docker and a local database password in `.env` as described below. Keep evaluation dependencies in the local virtual environment and backend dependencies in the API image.
 
 ## Start locally
 
@@ -52,3 +67,17 @@ The route accepts a policy number in the request body to keep it out of access U
 The response includes the plan, member details, sum insured (decimal string) and first policy start date. No policy data is persisted. Missing policies return 404, invalid inputs 422, upstream protocol failures 502 and missing configuration or exhausted transient retries 503. Tests use simulated SOAP responses and require no credentials.
 
 The API reads SOAP settings at startup. Use `SOAP_ENDPOINT_URL` for the trusted core endpoint, `SOAP_TIMEOUT_SECONDS` for HTTP timeouts, `SOAP_MAX_ATTEMPTS` for total attempts per operation and `SOAP_BACKOFF_SECONDS` for the initial retry delay. The defaults above describe the example configuration. Keep credentials in the ignored .env file. Protocol namespaces, action names, session limits and fault codes live in `backend/app/core/soap_constants.py`.
+
+## Day 1, feature 4 — OCR benchmarking
+
+See the [archived OCR benchmark results](docs/ocr-benchmark.md).
+
+### Gemini structured extraction
+
+Read the [Gemini comparison](docs/gemini-benchmark.md). From the project root with the evaluation dependencies installed:
+
+- Offline scoring of cached Flash-Lite results — `.venv/bin/python -m evaluations.gemini_score`
+- Offline tests — `.venv/bin/python -m unittest discover -s evaluations`
+- Hosted extraction — set GEMINI_KEY in the ignored .env and run `.venv/bin/python -m evaluations.gemini_run`. This sends the supplied synthetic images to Google and may incur API charges. It resumes from data/ocr/gemini-3.1-flash-lite and checks the request digest before reusing results. Never commit raw caches.
+
+The runner uses the first-party REST API through httpx. One request includes all pages for one claim. Keep the benchmark separate from production processing. Real claim data requires a verified India-only deployment boundary.

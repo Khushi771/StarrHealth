@@ -10,6 +10,4 @@ async def create_pool() -> asyncpg.Pool:
 
 
 async def vector_version(pool: asyncpg.Pool) -> str | None:
-    return await pool.fetchval(
-        "SELECT extversion FROM pg_extension WHERE extname = 'vector'"
-    )
+    return await pool.fetchval("SELECT extversion FROM pg_extension WHERE extname = 'vector'")

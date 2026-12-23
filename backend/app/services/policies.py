@@ -7,8 +7,12 @@ from pydantic import ValidationError
 
 from app.core.config import SoapSettings
 from app.core.soap_constants import (
-    GET_POLICY, LOGIN, REFRESH_MARGIN_SECONDS, SESSION_CALL_LIMIT,
-    SESSION_EXPIRED, SESSION_TTL_SECONDS,
+    GET_POLICY,
+    LOGIN,
+    REFRESH_MARGIN_SECONDS,
+    SESSION_CALL_LIMIT,
+    SESSION_EXPIRED,
+    SESSION_TTL_SECONDS,
 )
 from app.schemas.policy import Policy
 from app.services.soap import CoreError, call
@@ -25,25 +29,45 @@ class PolicyClient:
         self._expires = 0.0
         self._uses = 0
 
+    async def _login(self) -> None:
+        if not self.settings.username or not self.settings.password:
+            raise CoreError("NOT_CONFIGURED")
+        start = monotonic()
+        reply = await call(
+            self.http,
+            self.settings,
+            LOGIN,
+            Username=self.settings.username,
+            Password=self.settings.password.get_secret_value(),
+        )
+        token = reply.findtext("{*}SessionToken")
+        ttl = reply.findtext("{*}ExpiresInSeconds", str(SESSION_TTL_SECONDS))
+        if (
+            not token
+            or not token.strip()
+            or not ttl.isascii()
+            or not ttl.isdecimal()
+            or len(ttl) > 10
+        ):
+            raise CoreError("INVALID_RESPONSE")
+        lifetime = min(int(ttl), SESSION_TTL_SECONDS)
+        if lifetime <= REFRESH_MARGIN_SECONDS:
+            raise CoreError("INVALID_RESPONSE")
+        self._token = token
+        self._expires = start + lifetime - REFRESH_MARGIN_SECONDS
+        self._uses = 0
+
     async def _session(self, expired: str = "") -> str:
         # Only login is serialized. Concurrent lookups can still run in parallel.
         async with self._lock:
-            if not self.settings.username or not self.settings.password:
-                raise CoreError("NOT_CONFIGURED")
-            if self._token == expired or monotonic() >= self._expires or self._uses >= SESSION_CALL_LIMIT - 1:
-                start = monotonic()
-                reply = await call(
-                    self.http, self.settings, LOGIN,
-                    Username=self.settings.username,
-                    Password=self.settings.password.get_secret_value(),
-                )
-                token = reply.findtext("{*}SessionToken")
-                ttl = reply.findtext("{*}ExpiresInSeconds", str(SESSION_TTL_SECONDS))
-                if not token or not ttl.isdigit() or int(ttl) <= REFRESH_MARGIN_SECONDS:
-                    raise CoreError("INVALID_RESPONSE")
-                self._token = token
-                self._expires = start + min(int(ttl), SESSION_TTL_SECONDS) - REFRESH_MARGIN_SECONDS
-                self._uses = 0
+            # A concurrent request may already have replaced the expired token.
+            needs_login = (
+                self._token == expired
+                or monotonic() >= self._expires
+                or self._uses >= SESSION_CALL_LIMIT - 1
+            )
+            if needs_login:
+                await self._login()
             self._uses += 1
             return self._token
 
@@ -52,12 +76,14 @@ class PolicyClient:
         try:
             return await self._fetch(number, token)
         except CoreError as exc:
-            if str(exc) != SESSION_EXPIRED:
+            if exc.code != SESSION_EXPIRED:
                 raise
         return await self._fetch(number, await self._session(expired=token))
 
     async def _fetch(self, number: str, token: str) -> Policy:
-        reply = await call(self.http, self.settings, GET_POLICY, SessionToken=token, PolicyNumber=number)
+        reply = await call(
+            self.http, self.settings, GET_POLICY, SessionToken=token, PolicyNumber=number
+        )
         node = reply.find("{*}Policy")
         if node is None:
             raise CoreError("INVALID_RESPONSE")

@@ -1,14 +1,14 @@
 # Starr Health Claims Copilot
-## Implementation plan • 23 December 2026 • Pre-build edition
+## Implementation plan • 23 December 2026 • Day 1 • Extraction decision
 
 **Objective.** Help five claims officers review hospital claims faster while retaining authority over every submission. At 40,000 claims per month and 10–40 pages per claim, the workload is roughly 400,000–1.6 million pages per month. The current four-day turnaround includes time spent waiting. Measure queue time separately from active review time.
 
-**Delivery commitment.** Build one complete path from intake to a reconciled decision. The officer must be able to select a deduction, inspect the source bill and policy wording, reproduce the calculation and correct it with an audited reason. All metrics below are targets or dataset observations. No implementation or performance results are claimed.
+**Delivery commitment.** Build one complete path from intake to a reconciled decision. The officer must be able to select a deduction, inspect the source bill and policy wording, reproduce the calculation and correct it with an audited reason. Section 3 reports the measured extraction benchmark. Pilot and end-to-end evaluation targets remain unverified.
 
 | Priority | Five-day deliverable | Acceptance evidence |
 |---|---|---|
 | M1 | Pilot, risks, architecture and India deployment boundary | Rollout gates and data flow below |
-| M2 | Multi-file intake, durable processing, OCR and extraction | Restart a worker mid-claim and recover without duplicate lines |
+| M2 | Multi-file intake, durable processing, direct image extraction and validation | Restart a worker mid-claim and recover without duplicate lines |
 | M3 | Versioned arithmetic and cited clause interpretation | Reproduce each rupee from source observations and rule trace |
 | M4 | Four fraud and quality signals | Positive and negative fixtures with linked evidence |
 | M5 | Queue, evidence viewer, approval, override and timing | Replay a corrected claim from audit history |
@@ -25,9 +25,12 @@ flowchart TD
   B --> C[Python worker]
   C --> D[Secure fetch and render]
   C --> E[SOAP GetPolicy]
-  D --> F[OCR, classification and extraction]
-  E --> G[Reconcile observations]
-  F --> G
+  D --> F[Gemini 3.1 Flash-Lite structured extraction]
+  F --> V{Schema and evidence checks pass?}
+  V -->|Yes| G[Reconcile observations]
+  V -->|No| T[Flag conflicting evidence for officer review]
+  T --> G
+  E --> G
   G --> H[Fraud checks]
   G --> I[Decimal rules]
   J[Versioned policy PDFs] --> K[Clause registry and retrieval]
@@ -108,12 +111,30 @@ Limit bytes, pages, redirects, duration and concurrency. Validate actual file ty
 ## 3. Extraction and reconciliation
 
 1. Hash originals, render pages, retain page order and transformation coordinates. Correct rotation and skew. Detect repeated pages before summing lines. Preserve links to every occurrence.
-2. Run SOAP policy lookup alongside OCR. Classify each page as bill, discharge, prescription, ID or other. Keep lab reports under other with a subtype.
+2. Run SOAP policy lookup in parallel with direct image extraction. Classify each page as bill, discharge, prescription, ID or other. Keep lab reports under other with a subtype.
 3. Extract name, age, DOB, dates, diagnosis, hospital, bill number, total, room type, daily rate, days, procedure and eye where applicable. For each charge capture description, quantity, rate, amount and category. Distinguish subtotals, deposits, discounts and final bill rows from payable lines.
 4. Validate typed output. Preserve original Hindi text alongside any English gloss. Record page, evidence snippet and optional verified coordinates for every observation. If coordinates are unreliable, open the source page without a fabricated highlight.
 5. Resolve fields using source authority. Use the final bill for billed amounts, discharge summary for clinical facts and policy lookup for membership. Retain competing values. Normalize punctuation, spelling and dates before comparison. Never silently fill a missing fact from a guess.
 
-**Day-one model selection.** Compare Sarvam OCR plus structured extraction against one multimodal candidate on printed bills, skewed photos, mixed scripts, handwriting and dense tables. Measure exact amount accuracy, line recall, field F1, p95 time and ₹ cost. Verify available model IDs, region, retention, quotas and schema support before selection. Reuse one capable model for extraction and clause reasoning where practical. Version prompts and schemas. Retry invalid output once with validation feedback, then route unresolved evidence to review. Only use approved fallback providers.
+### Model selection and validation
+
+**Use Gemini 3.1 Flash-Lite (`gemini-3.1-flash-lite`) for direct image-to-JSON extraction in the synthetic prototype.**
+
+Send ordered page images with a versioned prompt and response schema. Keep `GEMINI_KEY` server-side. The benchmark used one request per claim (4–6 pages). Test 10–40 page packets before relying on that strategy at deployment scale. If splitting a claim, preserve original page IDs and reconcile results across batches.
+
+| Measured on 20 labelled claims, 92 pages | Flash-Lite result |
+|---|---|
+| Selected fields matching gold | 97 of 100 across five fields |
+| Claims matching all five fields | 18 of 20 |
+| Sample line amounts | 26 of 26 across three bills |
+| Median and p95 request time | 5.17 s and 6.53 s per claim |
+| Estimated standard API cost | USD 0.0399 for the run, about USD 0.002 per claim |
+
+The OCR baselines measured whether a value appeared anywhere in a packet. Flash-Lite selected a single value and returned source-page references. All 100 field references were in range. Evidence correctness, line-to-description alignment, page classification and Hindi handwriting still need separate tests. Reproduce the comparison offline with `python -m evaluations.gemini_score` using the existing caches.
+
+**Verification path.** Validate the schema, dates, source indices and amounts in Python. Retry malformed output once with validation feedback. Route unresolved material conflicts to an officer. Use only synthetic documents with hosted providers until the India deployment checks in section 8 pass.
+
+**Regression cases.** Preserve CLM008’s printed ₹97,250 separately from its ₹57,250 line sum. Flag CLM016’s discharge before admission and retain the printed dates. Its diagnosis was extracted as “Catarat”. Check possible matches against the clinical source before applying cataract rules. Never silently correct evidence to match gold.
 
 ### Quality signals
 
@@ -149,7 +170,7 @@ The following baseline comes from all three supplied PDFs, sections 4 and 6. Sel
 
 ### Clause interpretation
 
-Maintain reviewed machine-readable rules alongside a registry keyed by plan, wording hash, clause and PDF page. Retrieve known clauses directly. For ambiguous clinical descriptions, filter by plan and version before lexical search and exact pgvector similarity. Ask the model for interpretation, supporting quote, clause ID, linked observation IDs and uncertainty. Verify the quote against the stored page and check applicability. Reject unsupported evidence and route unresolved material ambiguity to an officer. The model cannot calculate money, author rules, submit decisions or select the final outcome.
+Maintain reviewed machine-readable rules alongside a registry keyed by plan, wording hash, clause and PDF page. Retrieve known clauses directly. For ambiguous clinical descriptions, filter by plan and version before lexical search and exact pgvector similarity. Evaluate Flash-Lite separately for clause reasoning before relying on it. Ask the model for interpretation, supporting quote, clause ID, linked observation IDs and uncertainty. Verify the quote against the stored page and check applicability. Reject unsupported evidence and route unresolved material ambiguity to an officer. The model cannot calculate money, author rules, submit decisions or select the final outcome.
 
 ### Decision policy and unresolved contract
 
@@ -206,7 +227,7 @@ Add matching, nonmatching, boundary and overlapping-rule fixtures. Replay identi
 
 | Day | Exit criterion |
 |---|---|
-| 1 | Benchmark OCR, verify policy lookup, create scorer and process one case through a minimal API. Log open questions. |
+| 1 | Completed the extraction benchmark and live sandbox policy lookup. Next, build the end-to-end scorer and process one case through the API. |
 | 2 | Process all 60 packets, inspect failures and demonstrate durable recovery and cross-document evidence. |
 | 3 | Complete rules, citations and fraud checks. Review the 20-case error report. |
 | 4 | Complete officer corrections, audit and SOAP reconciliation. Test the Compose installation on a clean environment. |
