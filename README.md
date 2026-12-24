@@ -118,7 +118,7 @@ This sends the first packet to POST /api/claims/upload as multipart files with c
 
 Poll the returned status_url with GET. The worker runs SOAP lookup and Gemini extraction concurrently. Ready means extraction and policy lookup completed. Decimal amounts are strings. Source references index the pages array starting at 1. Inspect printed total_billed separately from line_total. Only impossible dates and arithmetic discrepancies are checked so far. No payable calculation, officer approval, decision submission or evaluation hook is included.
 
-PostgreSQL stores rendered pages, filenames, policy details and results until manually cleared. Reusing an ID with the same ordered bytes, policy and network flag returns its existing job, even if failed. Changed inputs return 409. A worker can reclaim a job after five minutes. Transient failures retry the entire job up to three total attempts, so retries can incur additional extraction charges. The demo checks the returned fields locally against gold after processing.
+PostgreSQL stores rendered pages, filenames, policy details and results until manually cleared. Reusing an ID with the same ordered bytes, policy and network flag returns its existing job, even if failed. Changed inputs return 409. A worker can reclaim a job after five minutes. See processing recovery below. The demo checks the returned fields locally against gold after processing.
 
 ## Day 2, feature 1 — Page classification and structured extraction
 
@@ -134,3 +134,64 @@ The worker rejects missing, repeated or out-of-order page numbers and charges po
 ### Gemini configuration
 
 Set `GEMINI_MODEL`, `GEMINI_TIMEOUT_SECONDS` and `GEMINI_KEY` in the root `.env`. The worker and benchmarks require an explicit model. The example file selects Gemini 3.1 Flash-Lite. The request timeout defaults to 90 seconds. Exported environment variables take precedence. Recreate the worker after changes with `docker compose up -d --build worker`. Benchmark caches are separate for each model. The existing cost estimates use Flash-Lite rates.
+
+## Day 2, feature 2 — Within-claim page deduplication
+
+New jobs use `pages-v3`. The worker hashes each rendered page's dimensions, color mode and decoded pixels. The first occurrence goes to Gemini. Later copies reuse its observations and carry a one-based `duplicate_of` pointer to the original page. All uploads stay available in PostgreSQL. Field and charge references use original packet positions. Repeated pages do not create additional charges or fraud flags. A changed pixel, rotation or lossy recompression may prevent a match. Cross-claim bill matching is a separate fraud check.
+
+For example, CLM007 repeats page 1 at page 2. The status result includes `result.deduplication` with input_pages, unique_pages and duplicates. Earlier saved jobs such as CLM001-v2 keep their original results. Use a fresh claim ID to exercise the new worker.
+
+Run the production renderer and matching logic on the synthetic ZIP offline:
+
+```sh
+.venv/bin/python -m evaluations.deduplication
+```
+
+The 60-claim pack yielded 12 repeated pages across 12 claims. This leaves 274 of 286 pages for extraction. The benchmark measures page counts only.
+
+## Day 2, feature 3 — Cross-document reconciliation
+
+New worker results include `result.reconciliation`. Each field has a selected value, page, reason, status and evidence list. Page numbers refer to original upload order. Repeated pages stay visible in extraction but do not count as independent evidence. Existing saved jobs remain unchanged.
+
+Clinical fields prefer discharge summaries. Bill totals, bill numbers and hospital names prefer bills. First available evidence breaks ties. For hospital comparisons only bills and discharge summaries establish the admitting hospital. Other providers remain visible as context. Policy member names are compared with the documented patient name. Age at admission is calculated from policy DOB when possible.
+
+Name comparison tolerates punctuation, case and reordered words. Initials, similar spellings (similarity at least 0.85) and differing non-ASCII names go to manual review. This heuristic needs validation for dependents and multilingual records. It does not transliterate names. Review is also requested for conflicts, missing required fields, incomplete charge totals and quality flags. The signed difference is printed total minus summed charges. Flags are review signals and never determine eligibility on their own.
+
+### Cross-claim bill review
+
+The worker indexes original bill pages when a claim becomes ready. A later claim
+gets `duplicate_bill` for identical rendered pixels or a normalized hospital and
+bill number supported by either matching discharge date and total or a similar
+image without conflicting discharge dates. The image threshold is provisional.
+A reused hospital bill number is compared with its first indexed owner only.
+
+`result.duplicate_bills` links the current page to the earlier claim ID and page
+and records the match reason. Check `result.reconciliation` for conflicting
+identity observations, date evidence and the signed difference between the
+billed total and line sum. A flag requests officer review and never rejects a
+claim. Existing ready claims are not backfilled.
+
+With the Compose database running, run the backend suite including the
+isolated PostgreSQL concurrency test with
+`docker compose run --build --rm --no-deps -e TEST_POSTGRES=1 worker python -m unittest discover -s tests`.
+
+### Processing recovery
+
+SOAP lookup and Gemini extraction run concurrently. Each saves its validated
+output in PostgreSQL independently. Poll `GET /api/claims/{claim_id}` for
+`saved_steps`, lifetime `attempts`, status and any error code. A ready claim
+keeps the final result and clears temporary checkpoints.
+
+Transient failures and 180-second processing timeouts allow up to three
+attempts, five seconds apart. If a worker stops, another worker can reclaim
+the job after its five-minute lease expires. Old attempts cannot overwrite
+newer work. Automatic recovery reuses saved responses and reruns local
+reconciliation and fraud checks. A crash before a response is saved can
+still result in another provider call and charge.
+
+After resolving a failure, use `POST /api/claims/{claim_id}/retry` to start a
+new three-attempt cycle on the same inputs. Manual retries refresh the policy.
+Extraction is reusable only with the same model and extraction version.
+Bump `EXTRACTION_VERSION` when changing extraction prompts or schema.
+The endpoint returns 202 with the status URL, 404 for an unknown claim and
+409 for any claim that is not failed. Keep this unauthenticated demo local.

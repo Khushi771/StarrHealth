@@ -14,7 +14,7 @@ PAGE_TEXT_FIELDS = (
     "room_type",
     "subtype",
 )
-EXTRACTION_VERSION = "pages-v2"
+EXTRACTION_VERSION = "pages-v3"
 DOCUMENT_TYPES = ("bill", "discharge", "prescription", "id", "other")
 CATEGORIES = (
     "room_rent",

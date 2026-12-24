@@ -44,3 +44,10 @@ def render_page(archive: ZipFile, claim: str, name: str) -> bytes:
         buffer = io.BytesIO()
         ImageOps.exif_transpose(image).save(buffer, format="PNG")
         return buffer.getvalue()
+
+# Manually transcribed line amounts from three synthetic bills, excluding totals.
+LINES = {
+    ("CLM001", "scan_01.pdf"): [30000, 4800, 7200, 5300, 2800, 1200, 400, 250],
+    ("CLM002", "scan_04.pdf"): [10800, 1600, 2400, 4500, 7000, 3600, 1200, 1200, 600],
+    ("CLM003", "scan_03.pdf"): [108000, 4800, 7200, 11100, 4800, 1200, 1200, 400, 600],
+}

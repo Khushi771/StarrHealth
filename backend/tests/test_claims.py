@@ -1,11 +1,13 @@
 import unittest
+from datetime import date
 from unittest.mock import AsyncMock
 
 import pymupdf
 
 from app.schemas.claim import Extraction
+from app.schemas.policy import Policy
 from app.services.documents import prepare
-from app.services.extraction import reconcile
+from app.services.reconciliation import reconcile
 from app.worker import handle
 
 
@@ -32,7 +34,10 @@ class ClaimTests(unittest.IsolatedAsyncioTestCase):
             sources={"total_billed": 1, "admission_date": 1, "discharge_date": 1},
             lines=[dict(amount=800, description="Room", page=2)],
         )
-        self.assertEqual(reconcile(result)["fraud_flags"], ["impossible_dates", "total_mismatch"])
+        checks = reconcile(
+            result, Policy.model_construct(member_name="Example", date_of_birth=date(1980, 1, 1))
+        )
+        self.assertEqual(checks["fraud_flags"], ["impossible_dates", "total_mismatch"])
         with self.assertRaises(ValueError):
             result.validate_pages(1)
         result.validate_pages(2)
@@ -88,3 +93,12 @@ class UploadTests(unittest.IsolatedAsyncioTestCase):
         response = await self.client.get("/api/claims/C1")
         self.assertEqual(response.json(), {"status": "ready", "pages": [], "result": {"lines": []}})
         self.assertEqual(response.headers["cache-control"], "no-store")
+
+    async def test_manual_retry(self):
+        self.pool.fetchval.side_effect = ["C1", None, "digest", None, None]
+        url = "/api/claims/C1/retry"
+        response = await self.client.post(url)
+        self.assertEqual(response.status_code, 202)
+        self.assertEqual(response.json(), {"status_url": "/api/claims/C1"})
+        self.assertEqual((await self.client.post(url)).status_code, 409)
+        self.assertEqual((await self.client.post(url)).status_code, 404)

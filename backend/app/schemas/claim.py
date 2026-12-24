@@ -4,10 +4,12 @@ from decimal import Decimal
 from pydantic import BaseModel, NonNegativeInt, PositiveInt, field_validator
 
 from app.core.gemini_constants import CATEGORIES, DOCUMENT_TYPES, FIELDS
+from app.core.reconciliation_constants import BILL_FIELDS
 
 
 class Page(BaseModel):
     page_number: PositiveInt
+    duplicate_of: PositiveInt | None = None
     document_type: str
     subtype: str | None = None
     patient_name: str | None = None
@@ -29,6 +31,31 @@ class Page(BaseModel):
         if value not in DOCUMENT_TYPES:
             raise ValueError("Unknown document type")
         return value
+
+
+def preferred_document(field: str) -> str:
+    return "bill" if field in BILL_FIELDS else "discharge"
+
+
+def comparable_source(page: Page, field: str) -> bool:
+    # A diagnostic lab or prescribing clinic may differ from the admitting hospital.
+    return field != "hospital_name" or page.document_type in {"bill", "discharge"}
+
+
+def select_page(pages: list[Page], field: str) -> Page | None:
+    """Use the first authoritative observation, falling back to packet order."""
+    preferred = preferred_document(field)
+    fallback = None
+    for page in pages:
+        if page.duplicate_of is not None or getattr(page, field) is None:
+            continue
+        if not comparable_source(page, field):
+            continue
+        if page.document_type == preferred:
+            return page
+        if fallback is None:
+            fallback = page
+    return fallback
 
 
 class Charge(BaseModel):
@@ -61,11 +88,7 @@ class PageExtraction(BaseModel):
 
         values, sources = {}, {}
         for field in FIELDS:
-            preferred = "bill" if field == "total_billed" else "discharge"
-            candidates = [p for p in self.pages if getattr(p, field) is not None]
-            source = next((p for p in candidates if p.document_type == preferred), None)
-            if source is None and candidates:
-                source = candidates[0]
+            source = select_page(self.pages, field)
             values[field] = getattr(source, field, None)
             sources[field] = source.page_number if source else None
         return Extraction(**values, sources=sources, pages=self.pages, lines=self.lines)
