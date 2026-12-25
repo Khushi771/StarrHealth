@@ -4,6 +4,7 @@ import json
 
 from fastapi import APIRouter, Form, HTTPException, Request, Response, UploadFile
 
+from app.api.audit import OfficerConnection
 from app.db import claims
 from app.services.documents import MAX_BYTES, MAX_PAGES, prepare
 
@@ -74,10 +75,9 @@ async def status(claim_id: str, request: Request, response: Response):
 
 
 @router.post("/{claim_id}/retry", status_code=202)
-async def retry(claim_id: str, request: Request):
-    pool = request.app.state.pool
-    if not await claims.retry_failed(pool, claim_id):
-        if await claims.get_fingerprint(pool, claim_id) is None:
+async def retry(claim_id: str, conn: OfficerConnection):
+    if not await claims.retry_failed(conn, claim_id):
+        if await claims.get_fingerprint(conn, claim_id) is None:
             raise HTTPException(404, "Unknown claim")
         raise HTTPException(409, "Only failed claims can be retried")
     return {"status_url": f"/api/claims/{claim_id}"}

@@ -18,6 +18,7 @@ from app.core.reconciliation_constants import (
 from app.schemas.claim import Extraction, comparable_source, preferred_document, select_page
 from app.schemas.policy import Policy
 from app.services.diagnosis import resolve_diagnosis, split_diagnosis
+from app.services.eligibility_facts import resolve_eligibility
 
 
 def normalized(value: str) -> str:
@@ -188,8 +189,12 @@ def reconcile(result: Extraction, policy: Policy) -> dict:
     total, difference = bill_totals(result)
     if difference:
         flags.append("total_mismatch")
-    review = bool(conflicts or uncertain or missing or flags or total is None)
+    supplemental = resolve_eligibility(result)
+    review = bool(
+        supplemental["unresolved"] or conflicts or uncertain or missing or flags or total is None
+    )
     report = dict(
+        eligibility=supplemental,
         fields=fields,
         conflicts=conflicts,
         uncertain=uncertain,

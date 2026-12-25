@@ -1,4 +1,4 @@
-"""Eligibility evidence beyond the page schema can be supplied after officer review."""
+"""Eligibility evidence from reconciled documents and explicit officer inputs."""
 
 from datetime import date
 from decimal import Decimal

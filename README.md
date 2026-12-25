@@ -361,3 +361,124 @@ using saved CLM012 inputs, with ENABLE_CLAUSE_LLM enabled.
   development examples, not a held-out accuracy estimate.
 - CLM012 linked bill line 11 on page 5 to 5.1, and the procedure and diagnosis
   on page 3 to 4.3 and 3.2. The provisional amount stayed ₹40,000.
+
+### Day 3 · Eligibility evidence
+
+New packets use `pages-v5` in the existing extraction request. Each recorded
+observation carries a page and a short model-transcribed quote. See
+`result.reconciliation.eligibility` for resolved values, sources and
+unresolved fields. Duplicate pages are ignored. A missing accident answer
+remains unknown. An explicit negative answer is preserved.
+
+The rules use illness onset, accident status, continuous coverage start,
+number of operated eyes, stated hours and admission/discharge times.
+Conflicts, malformed facts and incomplete overnight timestamps trigger review.
+Two timestamps allow an exact duration check. Without either timestamp or
+stated hours, the pre-existing overnight assumption remains visible.
+Document-reported cosmetic treatment, self-inflicted injury or treatment
+outside India requires review before denial. Verify transcribed statements
+against their pages. Remaining annual cover and listed day-care eligibility
+are not inferred from uploaded documents.
+
+Previously saved results remain unchanged. Active v4 checkpoints and compatible
+pre-2027 v3 checkpoints resume with the facts they already contain. Replaying
+the 60 historical packets preserved all decisions, amounts and line breakdowns.
+
+Run the optional two-page synthetic Gemini check with
+`docker compose run --rm --no-deps -T worker python - < evaluations/eligibility_demo.py`.
+It makes one provider request. The fixture spans 16:00 to 09:00 the next day.
+The expected result is 17 hours and a query for day-care eligibility.
+
+### Day 4 · Claims management API
+
+The local [API documentation](http://127.0.0.1:8000/docs) includes the claims
+management routes. Use only synthetic data. Authentication, owner permissions,
+audit events and final officer decisions are separate work.
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/api/claims` | Queue summaries with total, page, page_size and items |
+| GET | `/api/claims/{claim_id}/details` | Queue metadata, saved result and ordered source links |
+| GET | `/api/claims/{claim_id}/pages/{page_number}` | Rendered PNG in original upload order, starting at 1 |
+| PATCH | `/api/claims/{claim_id}/owner` | Assign, transfer or release a claim |
+| GET | `/api/claims/metrics/summary` | Counts and processing times for all matching claims |
+
+The existing claim status and evaluation routes retain their contracts.
+A page link uses the packet's page_number. The source page field is the
+page within its original file. The images are the stored renderings used
+for extraction. The original PDF and JPEG bytes are not retained.
+
+Use `q` for a case-insensitive literal substring of claim ID, policy number,
+patient name or hospital. Combine with `status`, `decision`, `claim_type`,
+`review_status`, `owner`, `unassigned`, `network`, `flagged` and `fraud_flag`.
+All filters also apply to metrics. Network false selects confirmed non-network
+claims and excludes unknowns. Queue pages start at 1 with 25 rows by default
+and a maximum of 100. Sort by created_at (default), finished_at, claim_id,
+patient_name, total_billed or payable_amount. Order defaults to desc with
+claim ID breaking ties and missing values last.
+
+```sh
+curl 'http://127.0.0.1:8000/api/claims?status=ready&flagged=true&page=1&page_size=10&sort=created_at&order=asc'
+curl 'http://127.0.0.1:8000/api/claims/metrics/summary?status=ready'
+```
+
+For assignment, send `{"expected_owner":null,"owner":"officer-1"}`. Supply
+the displayed owner for subsequent changes and set owner to null to release.
+A stale assignment returns 409. Unknown claims return 404.
+
+Review status is derived. Active jobs are pending, failed jobs are failed,
+and completed jobs with outstanding checks, fraud flags, advisory review,
+queries or missing recommendations need review (`needs_review`). Other
+recommendations are `awaiting_approval`. None represent final approval.
+
+Queue time runs from upload persistence to the first worker pickup. Processing
+time includes retries and recovery until completion. Turnaround measures
+upload persistence to ready, excluding officer action and SOAP settlement.
+The aggregate reports mean, median and p95 turnaround in seconds. Use
+`timed_ready` as the sample count. Earlier jobs without timestamps remain
+visible and are excluded from timing aggregates. Empty samples return null.
+
+### Day 4 · Audit trail
+
+Use `GET /api/claims/{claim_id}/audit?limit=50&after=0` to read the timeline.
+Events are oldest first. Pass a non-null `next_after` back as `after` to
+retrieve the next page. The default limit is 50 and the maximum is 100.
+A known claim with no events returns an empty list. Unknown claims return 404.
+Existing jobs receive a correlation ID during initialization. History starts
+when auditing is installed. Earlier activity is not reconstructed.
+
+The [audit schema](backend/app/db/audit.sql) defines storage and write protection.
+The [event trigger](backend/app/db/audit_events.sql) decides when to record an
+event. The [summary functions](backend/app/db/audit_summaries.sql) select the
+fields and deduction totals included in history.
+
+PostgreSQL appends an event in
+the same transaction as each accepted state transition. A rolled-back write,
+stale worker, repeated upload or unchanged assignment creates no extra history.
+The claim correlation ID spans attempts. Each event has an ID, UTC timestamp,
+attempt, event type, actor type, actor ID, reason and selected before/after data.
+
+| Activity | Recorded events |
+|---|---|
+| Intake and worker pickup | claim_queued, processing_started |
+| Policy, extraction and interpretation checkpoints | checkpoint_saved |
+| Failure and recovery | processing_failed, retry_scheduled, retry_requested |
+| Fraud checks, evidence and provisional pricing | evidence_checked, recommendation_ready |
+| Officer actions | owner_changed, network_confirmed |
+
+Completion records include evidence hashes, versions, flags, provisional
+payment and deduction totals. Hashes of PostgreSQL JSONB text identify
+snapshots. These summaries do not replace a full versioned document store.
+No raw documents, provider payloads or model prompts are copied to history.
+
+Assignment, network confirmation and manual retry accept optional
+`X-Officer-ID` and `X-Action-Reason` headers. Use non-sensitive operational
+reasons only. IDs are self-reported and missing IDs remain null. Attribution
+is scoped to the transaction so pooled connections cannot carry it forward.
+
+The database rejects direct insert, update, delete and truncate operations
+on claim_events. A privileged database owner can still change triggers.
+Keep the unauthenticated API local to the synthetic pilot. Production
+deployment needs authenticated identities, authorized history access,
+separate migration and runtime credentials, and protected retention.
+Approval, overrides and core submission will need events when implemented.

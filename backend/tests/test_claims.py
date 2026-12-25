@@ -53,9 +53,11 @@ class UploadTests(unittest.IsolatedAsyncioTestCase):
         import httpx
         from fastapi import FastAPI
 
+        from app.api.audit import officer_connection
         from app.api.claims import fingerprint, router
 
         api = FastAPI()
+        api.dependency_overrides[officer_connection] = lambda: self.pool
         api.include_router(router)
         self.pool = api.state.pool = AsyncMock()
         self.pool.fetchval.return_value = fingerprint("P1", None, [("bill.pdf", b"same")])

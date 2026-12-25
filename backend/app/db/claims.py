@@ -3,6 +3,7 @@
 import asyncio
 import json
 from decimal import Decimal
+from pathlib import Path
 from time import perf_counter
 
 from app.core.worker_constants import LEASE_SECONDS, RETRY_DELAY_SECONDS
@@ -21,7 +22,13 @@ async def initialize(pool):
         );
         ALTER TABLE claim_jobs
             ADD COLUMN IF NOT EXISTS checkpoints jsonb NOT NULL DEFAULT '{}',
-            ADD COLUMN IF NOT EXISTS retry_base int NOT NULL DEFAULT 0;
+            ADD COLUMN IF NOT EXISTS retry_base int NOT NULL DEFAULT 0,
+            ADD COLUMN IF NOT EXISTS owner text,
+            ADD COLUMN IF NOT EXISTS started_at timestamptz,
+            ADD COLUMN IF NOT EXISTS finished_at timestamptz;
+        CREATE INDEX IF NOT EXISTS claim_queue_created ON claim_jobs(created_at DESC, claim_id);
+        CREATE INDEX IF NOT EXISTS claim_queue_status ON claim_jobs(status, created_at);
+        CREATE INDEX IF NOT EXISTS claim_queue_owner ON claim_jobs(owner);
         CREATE TABLE IF NOT EXISTS bill_fingerprints (
             kind text NOT NULL, digest bytea NOT NULL,
             claim_id text NOT NULL REFERENCES claim_jobs ON DELETE CASCADE,
@@ -29,6 +36,10 @@ async def initialize(pool):
             PRIMARY KEY(kind, digest)
         )
     """)
+    # Install the schema, safe summaries and trigger together in one PostgreSQL transaction.
+    scripts = ("audit.sql", "audit_summaries.sql", "audit_events.sql")
+    audit_sql = "\n".join(Path(__file__).with_name(name).read_text() for name in scripts)
+    await pool.execute(audit_sql, timeout=60)
 
 
 async def get_fingerprint(pool, claim_id: str) -> str | None:
@@ -71,6 +82,7 @@ async def acquire(pool):
     row = await pool.fetchrow(
         """
         UPDATE claim_jobs SET status='processing', attempts=attempts+1,
+            started_at=COALESCE(started_at,now()),
             available_at=now()+make_interval(secs => $1), error=NULL
         WHERE claim_id = (
             SELECT claim_id FROM claim_jobs
@@ -104,7 +116,7 @@ async def retry_failed(pool, claim_id):
     # Keep the lease counter monotonic and refresh policy data on a manual retry.
     return await pool.fetchval(
         """
-        UPDATE claim_jobs SET status='queued', error=NULL, available_at=now(),
+        UPDATE claim_jobs SET status='queued', error=NULL, available_at=now(), finished_at=NULL,
             retry_base=attempts, checkpoints=checkpoints - 'policy'::text
         WHERE claim_id=$1 AND status='failed'
         RETURNING claim_id
@@ -117,6 +129,7 @@ async def finish(pool, job, status, result=None, error=None):
     await pool.execute(
         """
         UPDATE claim_jobs SET status=$3,result=$4,error=$5,
+            finished_at=CASE WHEN $3 IN ('ready','failed') THEN clock_timestamp() END,
             checkpoints=CASE WHEN $3='ready' THEN '{}'::jsonb ELSE checkpoints END,
             available_at=now()+make_interval(secs => $6)
         WHERE claim_id=$1 AND attempts=$2 AND status='processing'

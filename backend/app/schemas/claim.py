@@ -8,7 +8,14 @@ from app.core.gemini_constants import CATEGORIES, DOCUMENT_TYPES, FIELDS
 from app.core.reconciliation_constants import BILL_FIELDS
 
 
+class EligibilityFact(BaseModel):
+    field: str
+    value: str
+    quote: str
+
+
 class Page(BaseModel):
+    eligibility: list[EligibilityFact] = []
     page_number: PositiveInt
     duplicate_of: PositiveInt | None = None
     document_type: str
@@ -26,6 +33,18 @@ class Page(BaseModel):
     daily_room_rent: Decimal | None = None
     days: NonNegativeInt | None = None
     total_billed: Decimal | None = None
+
+    @field_validator("eligibility", mode="before")
+    @classmethod
+    def recorded_facts(cls, value):
+        # The provider checks every field. Store only the observations it found.
+        if isinstance(value, dict):
+            return [
+                dict(field=key, value=item.get("value", ""), quote=item.get("quote", ""))
+                for key, item in value.items()
+                if item is not None
+            ]
+        return value
 
     @field_validator("document_type")
     @classmethod

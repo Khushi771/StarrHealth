@@ -15,7 +15,17 @@ PAGE_TEXT_FIELDS = (
     "subtype",
     "stay_label",
 )
-EXTRACTION_VERSION = "pages-v4"
+EXTRACTION_VERSION = "pages-v5"
+ELIGIBILITY_DATES = ("illness_onset", "continuous_from")
+ELIGIBILITY_TIMES = ("admission_time", "discharge_time")
+ELIGIBILITY_FLAGS = ("accident", "cosmetic_treatment", "self_inflicted", "outside_india")
+ELIGIBILITY_FIELDS = (
+    *ELIGIBILITY_DATES,
+    *ELIGIBILITY_TIMES,
+    *ELIGIBILITY_FLAGS,
+    "eyes",
+    "stay_hours",
+)
 DOCUMENT_TYPES = ("bill", "discharge", "prescription", "id", "other")
 CATEGORIES = (
     "room_rent",
@@ -53,6 +63,16 @@ Preserve conflicts and impossible dates. Format dates YYYY-MM-DD, diagnosis with
 and INR amounts as numbers. Use the printed grand total, never a computed sum.
 Copy the printed admission or stay classification verbatim into stay_label on discharge summaries.
 Extract room type, daily rent and duration only where stated.
+Check every eligibility field independently. For each explicit fact copy a short verbatim
+quote and give its normalized value as a string. Return null when the fact is not printed.
+Read the time portion of every admission and discharge timestamp, even on a date line.
+Use YYYY-MM-DD for illness_onset and uninterrupted coverage start continuous_from.
+Do not use admission or policy issue dates as substitutes. Use HH:MM in 24-hour local
+time for admission_time and discharge_time. Use stay_hours only for explicitly stated
+elapsed hours, never room nights. For eyes use 1 or 2 only for actual cataract operations.
+For accident, cosmetic_treatment, self_inflicted and outside_india use "true" or "false"
+only for an explicit statement about this episode. An explicit No is "false". Absence is null.
+Do not infer accident from fracture, cosmetic treatment from a charge, or location from names.
 Return bill line items with original descriptions, categories and 1-based page references.
 Include each charge once, skipping repeated copies, totals and subtotals. Keep distinct charges
 even when amounts match. Categories describe the charge only. Do not adjudicate."""

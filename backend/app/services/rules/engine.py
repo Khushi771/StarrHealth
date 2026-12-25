@@ -109,7 +109,10 @@ def apply_limit(rows, paid, target, field, reason):
 
 
 def adjudicate(packet, policy, checks, evidence=None, *, network=None):
-    evidence = evidence or Evidence()
+    supplemental = checks["reconciliation"].get("eligibility", {})
+    facts = supplemental.get("values", {})
+    overrides = evidence.model_dump(exclude_unset=True) if evidence else {}
+    evidence = Evidence.model_validate({**facts, **overrides})
     current = bool(packet.admission_date and packet.admission_date >= m7.EFFECTIVE)
     daycare = current and m7.is_daycare(packet)
     claim_type = "daycare" if daycare else "inpatient"
@@ -119,6 +122,13 @@ def adjudicate(packet, policy, checks, evidence=None, *, network=None):
     report = checks["reconciliation"]
     if report["requires_review"]:
         review.append("7.2 Resolve outstanding document checks")
+    for name in supplemental.get("unresolved", []):
+        review.append(f"7.2 Verify conflicting or invalid {name}")
+    if any(
+        facts.get(key) and key not in overrides
+        for key in ("cosmetic_treatment", "self_inflicted", "outside_india")
+    ):
+        review.append("5.2 Confirm document-reported exclusion before denial")
     assumptions = []
     if not plan:
         return dict(

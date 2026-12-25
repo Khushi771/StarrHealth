@@ -22,8 +22,11 @@ def reusable_extraction(job):
         return None
     if saved["extraction_version"] == EXTRACTION_VERSION:
         return saved
-    # Prior packets lack the new stay label. Only reuse before the endorsement.
-    if saved["extraction_version"] == "pages-v3" and EXTRACTION_VERSION == "pages-v4":
+    # Resume in-flight claims with their original evidence. Do not infer missing facts.
+    if EXTRACTION_VERSION == "pages-v5" and saved["extraction_version"] == "pages-v4":
+        return saved
+    # v3 lacks the stay label required by the 2027 endorsement.
+    if saved["extraction_version"] == "pages-v3" and EXTRACTION_VERSION in {"pages-v4", "pages-v5"}:
         admission = saved["extraction"].get("admission_date")
         if admission and admission < EFFECTIVE.isoformat():
             return saved

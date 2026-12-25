@@ -27,8 +27,11 @@ A Family claim with ₹16,000 rent for two days at ₹8,000, ₹4,000 nursing an
 
 The [Evidence model](../backend/app/services/rules/eligibility.py) accepts
 verified dates, accident status, treatment exclusions, day-care status,
-hours, continuity, eye count and remaining cover. These supplemental fields
-are not yet populated by the upload pipeline. The baseline records assumptions
+hours, continuity, eye count and remaining cover. New uploads extract documented
+onset, accident status, stay times or duration, continuity, eyes operated
+and treatment exclusion indicators. The remaining balance and confirmation
+of a listed day-care exception are separate inputs. M7 classifies day care
+from dates and discharge evidence for admissions from January 2027. The baseline records assumptions
 about onset, overnight duration, continuity, one eye and available annual
 balance when applicable. Confirm these before settlement. The initial
 waiting window without sufficient evidence triggers a query. Mixed room

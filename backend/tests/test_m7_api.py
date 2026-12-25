@@ -74,6 +74,13 @@ class IntegrationTests(DatabaseTest):
         job = await claims.get_status(self.pool, "A")
         self.assertEqual(job["result"]["previous_adjudication"]["decision"], "query")
         self.assertIs(job["network"], False)
+        event = await self.pool.fetchrow("""
+            SELECT before_state->>'payable_amount' AS previous,after_state->>'payable_amount' AS revised,
+                   after_state #>> '{deductions,copay}' AS copay
+            FROM claim_events WHERE claim_id='A' AND event_type='network_confirmed'
+        """)
+        self.assertEqual(event["copay"], "15000.00")
+        self.assertEqual((event["previous"], event["revised"]), ("40000.00", "35000.00"))
         self.extract.assert_awaited_once()
         self.client.lookup.assert_awaited_once()
 

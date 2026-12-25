@@ -7,6 +7,7 @@ from functools import cache
 from .gemini_constants import (
     CATEGORIES,
     DOCUMENT_TYPES,
+    ELIGIBILITY_FIELDS,
     FIELDS,
     PAGE_PROMPT,
     PAGE_TEXT_FIELDS,
@@ -80,6 +81,15 @@ def page_payload(images):
         {
             "page_number": {"type": "INTEGER"},
             "document_type": {"type": "STRING", "enum": DOCUMENT_TYPES},
+            "eligibility": obj(
+                {
+                    field: {
+                        **obj({"value": {"type": "STRING"}, "quote": {"type": "STRING"}}),
+                        "nullable": True,
+                    }
+                    for field in ELIGIBILITY_FIELDS
+                }
+            ),
             **{field: {"type": "STRING", "nullable": True} for field in PAGE_TEXT_FIELDS},
             **{field: {"type": "INTEGER", "nullable": True} for field in ("age", "days")},
             **{
