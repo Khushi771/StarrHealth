@@ -1,3 +1,4 @@
+import { base } from "./server.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 const browser = await chromium.launch({ channel: "chrome" });
@@ -6,7 +7,6 @@ try {
   page.setDefaultTimeout(6000);
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  const base = "http://127.0.0.1:5173";
   const button = (name) => page.getByRole("button", { name, exact: true });
   const summary = await (
     await page.request.get(base + "/api/claims/metrics/summary")

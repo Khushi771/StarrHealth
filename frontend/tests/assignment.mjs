@@ -1,10 +1,10 @@
+import { base } from "./server.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 const browser = await chromium.launch({ channel: "chrome" });
 try {
   const page = await browser.newPage();
   page.setDefaultTimeout(6000);
-  const base = "http://127.0.0.1:5173";
   const data = await (
     await page.request.get(base + "/api/claims?page_size=2")
   ).json();

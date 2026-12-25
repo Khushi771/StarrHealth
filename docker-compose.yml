@@ -29,7 +29,7 @@ services:
       SOAP_USERNAME: ${SOAP_USERNAME:-}
       SOAP_PASSWORD: ${SOAP_PASSWORD:-}
     ports:
-      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:${API_PORT:-8000}:8000"
     depends_on:
       db:
         condition: service_healthy
@@ -38,9 +38,36 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+  frontend:
+    build: ./frontend
+    ports:
+      - "127.0.0.1:${WORKBENCH_PORT:-8080}:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO /dev/null http://127.0.0.1:8080/ && wget -qO /dev/null http://127.0.0.1:8080/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 8
+    restart: unless-stopped
   worker:
     build: ./backend
     command: ["python", "-m", "app.worker"]
+    tmpfs:
+      - /tmp
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "from time import time; from app.worker import HEARTBEAT, PROCESS_TIMEOUT_SECONDS; exit(0 if time() - HEARTBEAT.stat().st_mtime < PROCESS_TIMEOUT_SECONDS + 30 else 1)"
+      interval: 10s
+      timeout: 5s
+      retries: 3
     volumes:
       - ./data/policies:/policies:ro
     environment:

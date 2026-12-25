@@ -1,3 +1,4 @@
+import { base } from "./server.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 const browser = await chromium.launch({ channel: "chrome" });
@@ -7,7 +8,7 @@ try {
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   const open = () => page.getByRole("button", { name: /Adjudication/ }).click();
-  const url = "http://127.0.0.1:5173/#claim/";
+  const url = base + "/#claim/";
   const response = page.waitForResponse((r) => r.url().endsWith("/details"));
   await page.goto(url + "day2-CLM001");
   const data = await (await response).json();
@@ -37,7 +38,7 @@ try {
     ),
   );
   const flagged = await (
-    await page.request.get("http://127.0.0.1:5173/api/claims?flagged=true")
+    await page.request.get(base + "/api/claims?flagged=true")
   ).json();
   await page.goto(url + flagged.items[0].claim_id);
   await open();

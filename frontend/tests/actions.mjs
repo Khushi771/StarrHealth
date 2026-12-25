@@ -1,3 +1,4 @@
+import { base } from "./server.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 const browser = await chromium.launch({ channel: "chrome" });
@@ -10,7 +11,6 @@ try {
     errors.push("Unexpected browser prompt");
     void dialog.dismiss();
   });
-  const base = "http://127.0.0.1:5173";
   const original = await (
     await page.request.get(base + "/api/claims/day2-CLM001/details")
   ).json();

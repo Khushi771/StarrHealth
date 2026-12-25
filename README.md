@@ -1,10 +1,74 @@
 # StarrHealth
 
-StarrHealth currently supports PostgreSQL health checks, read-only SOAP policy lookup async synthetic claim processing and offline benchmarks. The [implementation plan](implementation_plan.md) describes the planned claims workflow.
+The claims workbench combines a React frontend, FastAPI, an asynchronous
+worker and PostgreSQL with pgvector. See the [implementation plan](implementation_plan.md)
+for the officer pilot and deployment constraints.
+
+## Full-stack installation
+
+Use Docker with Compose v2 and start in the repository root. On a fresh
+checkout, copy `.env.example` to `.env` and set a unique `POSTGRES_PASSWORD`.
+Keep the same password for the lifetime of the volume. On a Mac with Colima,
+start it first. Docker builds the UI from the npm lockfile. No host Node or
+Python installation is required to run the stack.
+
+```sh
+docker compose up -d --build --wait
+docker compose ps
+curl -fsS http://127.0.0.1:8080/health
+```
+
+Open the [officer workbench](http://127.0.0.1:8080) or
+[API docs](http://127.0.0.1:8000/docs). Set `WORKBENCH_PORT` and `API_PORT`
+in `.env` to change host ports. The Vite dev server is optional.
+
+| Service | Readiness and storage |
+| --- | --- |
+| db | PostgreSQL accepts connections. The first start enables pgvector on a private named volume. |
+| api | Initializes the claim schema using direct SQL. Health checks query the pgvector version. |
+| worker | Checks the claim queue and updates a local heartbeat. The check allows a running job its processing timeout plus 30 seconds. |
+| frontend | Non-root Nginx serves the compiled UI and forwards `/api/` and `/health` to FastAPI. Its health check covers both static files and the backend. |
+
+A clean start creates an empty queue. For synthetic processing, configure
+`GEMINI_KEY`, `SOAP_USERNAME` and `SOAP_PASSWORD` in the ignored `.env`.
+Place the three reviewed policy PDFs in `data/policies/` using the
+[policy preparation script](evaluations/prepare_policies.py) described below.
+Re-run the startup command after changing settings. Missing keys prevent
+live extraction or lookup. Missing policy wording prevents verified citations.
+Enable `ENABLE_EVAL=true` only in an isolated synthetic evaluation deployment.
+
+Both host ports bind to loopback. The pilot uses self-reported officer IDs.
+The stack still uses external services when configured. Keep real patient
+data out until identity controls and India-resident processing are verified.
+
+Use `docker compose logs --tail=80 frontend api worker` for diagnostics.
+`docker compose down` stops the stack and retains the database. Adding
+`--volumes` deletes its data.
+
+### Reproduce the clean-install check
+
+With Git, Python 3.11+ and Docker Compose available, run:
+
+```sh
+python3 scripts/check_install.py
+```
+
+For a standalone Compose binary, set `COMPOSE_BIN` to its absolute path.
+The script copies source files into a temporary directory, excludes ignored
+developer data, creates an isolated Compose project with random ports and a
+new volume, and clears provider credentials. It checks the frontend assets,
+API proxy, disabled evaluation route, two-file upload and missing-key error.
+It then supplies synthetic extraction and policy checkpoints for a worker
+recovery test, checks the ₹35,000 day-care payout and audit record, and
+verifies persistence after recreating the stack. If the three supplied PDFs
+exist under `data/policies/`, it then mounts their copies for the full backend
+regression suite. Without them it explicitly reports the skipped suite. Cleanup
+targets only this disposable project. Initial image builds require network
+access. The test makes no live provider calls or SOAP submissions.
 
 ## Development checks
 
-Use Python 3.11+ locally for evaluations. The API image runs Python 3.12. Run these commands from the repository root. The tests use synthetic fixtures and mocked services. They require no API keys or claims archive.
+Use Python 3.11+ locally for evaluations. The API image runs Python 3.12. Run these commands from the repository root. The tests use synthetic fixtures and mocked services. They require no API keys. The full backend suite needs all three policy PDFs under `data/policies/` for citation and review tests.
 
 ```sh
 python3 -m venv .venv
@@ -15,30 +79,7 @@ python3 -m venv .venv
 docker compose run --rm --no-deps --build api python -m unittest discover -s tests
 ```
 
-The Compose command requires Docker and a local database password in `.env` as described below. Keep evaluation dependencies in the local virtual environment and backend dependencies in the API image.
-
-## Start locally
-
-Start Docker. For a fresh checkout, copy `.env.example` to `.env` and replace the placeholder with a unique local password. Keep the same password for the lifetime of the database volume.
-
-```sh
-docker compose up --build --wait
-curl http://127.0.0.1:8000/health
-docker compose exec api python -m unittest discover -s tests -v
-docker compose down
-```
-
-On the development Mac, start Colima with `colima start` if needed. When the Compose plugin is unavailable, replace `docker compose` above with `.tools/docker-compose-darwin-aarch64` if the local binary is present.
-
-## How it works
-
-- Compose starts a private database and runs `backend/app/db/init.sql` once on an empty volume to enable vector support. The named volume survives shutdown.
-- `backend/app/core/config.py` reads connection settings from the environment. Compose passes them to the API.
-- `backend/app/main.py` creates one asyncpg connection pool for the application and closes it on shutdown.
-- `backend/app/api/health.py` asks PostgreSQL for the installed vector version through `backend/app/db/connection.py`. A healthy response returns HTTP 200. Database failure or a missing extension returns HTTP 503.
-- Open [API docs](http://127.0.0.1:8000/docs) to try the route. Rebuild after source changes.
-
-This setup is for local development with synthetic data. It uses direct SQL. No claim tables or migration framework are included yet.
+The Compose command requires Docker and a local database password in `.env` as described above. Keep evaluation dependencies in the local virtual environment and backend dependencies in the API image.
 
 ## Day 1, feature 2 — Explore the synthetic pack
 
@@ -582,6 +623,8 @@ and every 30 seconds when idle.
 Run `npm run build` for type checking and production assets. With the dev
 server running on port 5173, Chrome installed and the synthetic queue loaded
 (more than ten claims including flagged and ready cases), run `npm test`.
+To exercise the compiled Docker UI on a populated database, run
+`WORKBENCH_PORT=8080 npm test` from `frontend/` instead.
 The browser test uses live local reads and simulates active processing for
 the polling check. It does not modify claims.
 

@@ -2,6 +2,7 @@
 
 import asyncio
 import os
+from pathlib import Path
 
 import asyncpg
 import httpx
@@ -21,6 +22,8 @@ from app.services.checkpoints import process, reusable_extraction
 from app.services.policies import PolicyClient
 from app.services.soap import CoreError
 from app.services.submission import run_outbox
+
+HEARTBEAT = Path("/tmp/starr-worker-alive")
 
 
 def classify_failure(error: Exception) -> tuple[str, bool]:
@@ -70,6 +73,7 @@ async def main():
                 group.create_task(run_outbox(pool, policies))
                 while True:
                     job = await acquire(pool)
+                    HEARTBEAT.touch()
                     if job is None:
                         await asyncio.sleep(POLL_SECONDS)
                         continue

@@ -1,3 +1,4 @@
+import { base } from "./server.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 const browser = await chromium.launch({ channel: "chrome" });
@@ -7,7 +8,7 @@ try {
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   const button = (name) => page.getByRole("button", { name, exact: true });
-  await page.goto("http://127.0.0.1:5173");
+  await page.goto(base);
   const search = page.getByRole("searchbox");
   await search.fill("CLM029");
   const details = page.waitForResponse((r) => r.url().endsWith("/details"));
