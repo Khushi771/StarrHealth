@@ -153,3 +153,11 @@ class ReconciliationTests(unittest.TestCase):
         self.packet.pages[0].diagnosis = "Cataract (H25.9)"
         self.packet.pages[1].diagnosis = "Cataract (H26.9)"
         self.assertIn("diagnosis", self.check_packet()["reconciliation"]["conflicts"])
+
+    def test_inpatient_registration_is_not_an_invoice(self):
+        self.packet.pages[0].bill_number = "BILL/123"
+        self.packet.pages[1].bill_number = "IP548552"
+        field = self.check_packet()["reconciliation"]["fields"]["bill_number"]
+        self.assertEqual(field["evidence"][1]["comparison"], "context")
+        self.packet.pages[1].bill_number = "BILL/456"
+        self.assertIn("bill_number", self.check_packet()["reconciliation"]["conflicts"])

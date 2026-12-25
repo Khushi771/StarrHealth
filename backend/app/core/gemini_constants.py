@@ -13,8 +13,9 @@ PAGE_TEXT_FIELDS = (
     "procedure",
     "room_type",
     "subtype",
+    "stay_label",
 )
-EXTRACTION_VERSION = "pages-v3"
+EXTRACTION_VERSION = "pages-v4"
 DOCUMENT_TYPES = ("bill", "discharge", "prescription", "id", "other")
 CATEGORIES = (
     "room_rent",
@@ -50,6 +51,7 @@ Transcribe only what is visible on that page. Never copy information across page
 Use null for absent or illegible fields. Do not infer age from DOB or dates from bill dates.
 Preserve conflicts and impossible dates. Format dates YYYY-MM-DD, diagnosis without ICD codes,
 and INR amounts as numbers. Use the printed grand total, never a computed sum.
+Copy the printed admission or stay classification verbatim into stay_label on discharge summaries.
 Extract room type, daily rent and duration only where stated.
 Return bill line items with original descriptions, categories and 1-based page references.
 Include each charge once, skipping repeated copies, totals and subtotals. Keep distinct charges

@@ -60,6 +60,7 @@ class ConcurrentClaims(DatabaseTest):
                 extraction=dict(pages=[PAGE]),
                 fraud_flags=[],
                 reconciliation=dict(requires_review=False),
+                adjudication=dict(decision="approve", review=[]),
             )
 
         jobs = []
@@ -79,6 +80,7 @@ class ConcurrentClaims(DatabaseTest):
             if name != owners[0]:
                 self.assertEqual(row["fraud_flags"], ["duplicate_bill"])
                 self.assertTrue(row["reconciliation"]["requires_review"])
+                self.assertEqual(row["adjudication"]["decision"], "query")
                 self.assertEqual(
                     row["duplicate_bills"],
                     [

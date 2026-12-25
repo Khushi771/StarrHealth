@@ -7,6 +7,7 @@ from time import perf_counter
 
 from app.core.worker_constants import LEASE_SECONDS, RETRY_DELAY_SECONDS
 from app.services.fraud import fingerprints, match_reason
+from app.services.wordings import registry
 
 
 async def initialize(pool):
@@ -76,7 +77,7 @@ async def acquire(pool):
             WHERE status IN ('queued','processing') AND available_at <= now()
             ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED
         )
-        RETURNING claim_id,policy_number,attempts,pages,checkpoints,attempts-retry_base AS attempt
+        RETURNING claim_id,policy_number,network,attempts,pages,checkpoints,attempts-retry_base AS attempt
     """,
         LEASE_SECONDS,
     )
@@ -181,4 +182,15 @@ async def complete(pool, job, result):
         if matches:
             result["fraud_flags"].append("duplicate_bill")
             result["reconciliation"]["requires_review"] = True
+            evidence = result.get("policy_evidence", {})
+            if "clauses" in evidence:
+                evidence["clauses"]["7.4"] = registry(evidence["plan"], evidence["wording_sha256"])[
+                    "7.4"
+                ]
+            if "adjudication" in result:
+                result["adjudication"]["decision"] = "query"
+                result["adjudication"]["review"].append("7.4 Duplicate bill")
+                result["adjudication"]["reason"] = (
+                    f"{result['adjudication'].get('claim_type', 'inpatient')} · query · 7.4 Duplicate bill"
+                )
         await finish(conn, job, "ready", result=result)

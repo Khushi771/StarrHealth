@@ -1,3 +1,4 @@
+import re
 from datetime import date
 from decimal import Decimal
 
@@ -11,6 +12,7 @@ class Page(BaseModel):
     page_number: PositiveInt
     duplicate_of: PositiveInt | None = None
     document_type: str
+    stay_label: str | None = None
     subtype: str | None = None
     patient_name: str | None = None
     age: NonNegativeInt | None = None
@@ -38,6 +40,13 @@ def preferred_document(field: str) -> str:
 
 
 def comparable_source(page: Page, field: str) -> bool:
+    # Discharge summaries may carry the inpatient registration ID instead of an invoice.
+    if (
+        field == "bill_number"
+        and page.document_type == "discharge"
+        and re.fullmatch(r"IP[- ]?\d+", (page.bill_number or "").strip(), re.IGNORECASE)
+    ):
+        return False
     # A diagnostic lab or prescribing clinic may differ from the admitting hospital.
     return field != "hospital_name" or page.document_type in {"bill", "discharge"}
 

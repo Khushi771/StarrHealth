@@ -1,8 +1,10 @@
+import os
 from contextlib import asynccontextmanager
 
 import httpx
 from fastapi import FastAPI
 
+from app.api import evaluation, network
 from app.api.claims import router as claims_router
 from app.api.health import router
 from app.api.policies import router as policy_router
@@ -30,3 +32,7 @@ app = FastAPI(title="StarrHealth", lifespan=lifespan)
 app.include_router(router)
 app.include_router(policy_router)
 app.include_router(claims_router)
+
+app.include_router(network.router)
+if os.getenv("ENABLE_EVAL", "").lower() in {"1", "true"}:
+    app.include_router(evaluation.router)

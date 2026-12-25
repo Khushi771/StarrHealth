@@ -5,21 +5,28 @@ from time import perf_counter
 
 from app.core.gemini import worker_settings
 from app.core.gemini_constants import EXTRACTION_VERSION
+from app.core.worker_constants import CHECKPOINT_RESERVE_SECONDS, PROCESS_TIMEOUT_SECONDS
 from app.db.claims import save_step
 from app.schemas.claim import Extraction
 from app.schemas.policy import Policy
+from app.services.clauses import evidence
 from app.services.extraction import extract_unique
 from app.services.reconciliation import reconcile
+from app.services.rules.engine import adjudicate
+from app.services.rules.m7 import EFFECTIVE, hospital_network
 
 
 def reusable_extraction(job):
     saved = job.get("checkpoints", {}).get("extraction")
-    if (
-        saved
-        and saved["model"] == worker_settings().model
-        and saved["extraction_version"] == EXTRACTION_VERSION
-    ):
+    if not saved or saved["model"] != worker_settings().model:
+        return None
+    if saved["extraction_version"] == EXTRACTION_VERSION:
         return saved
+    # Prior packets lack the new stay label. Only reuse before the endorsement.
+    if saved["extraction_version"] == "pages-v3" and EXTRACTION_VERSION == "pages-v4":
+        admission = saved["extraction"].get("admission_date")
+        if admission and admission < EFFECTIVE.isoformat():
+            return saved
     return None
 
 
@@ -57,6 +64,7 @@ async def timed_step(name, operation, timings):
 
 async def process(pool, job, policies, http, key):
     # Let the sibling finish and checkpoint even when one provider fails.
+    deadline = perf_counter() + PROCESS_TIMEOUT_SECONDS - CHECKPOINT_RESERVE_SECONDS
     timings = {}
     policy, data = await asyncio.gather(
         timed_step("policy", get_policy(pool, job, policies), timings),
@@ -70,4 +78,13 @@ async def process(pool, job, policies, http, key):
     result = Extraction.model_validate(data["extraction"])
     checks = reconcile(result, policy)
     timings["reconciliation"] = perf_counter() - start
+    start = perf_counter()
+    network = job.get("network")
+    if network is None:
+        network = hospital_network(checks["reconciliation"]["fields"]["hospital_name"]["value"])
+    checks["adjudication"] = adjudicate(result, policy, checks, network=network)
+    timings["adjudication"] = perf_counter() - start
+    checks["policy_evidence"] = await timed_step(
+        "clauses", evidence(pool, job, checks, http, key, deadline), timings
+    )
     return dict(**data, policy=policy.model_dump(mode="json"), **checks, step_seconds=timings)

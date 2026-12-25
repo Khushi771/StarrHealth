@@ -15,9 +15,13 @@ services:
       retries: 20
   api:
     build: ./backend
+    volumes:
+      - ./data/policies:/policies:ro
     environment: &application
       <<: *database
       POSTGRES_HOST: db
+      ENABLE_EVAL:
+      HOSPITAL_NETWORK_JSON:
       SOAP_ENDPOINT_URL:
       SOAP_TIMEOUT_SECONDS:
       SOAP_MAX_ATTEMPTS:
@@ -37,8 +41,11 @@ services:
   worker:
     build: ./backend
     command: ["python", "-m", "app.worker"]
+    volumes:
+      - ./data/policies:/policies:ro
     environment:
       <<: *application
+      ENABLE_CLAUSE_LLM: ${ENABLE_CLAUSE_LLM:-false}
       GEMINI_MODEL:
       GEMINI_TIMEOUT_SECONDS:
       GEMINI_KEY: ${GEMINI_KEY:-}

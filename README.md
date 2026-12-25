@@ -228,3 +228,136 @@ recorded successful Gemini responses at standard rates and an illustrative
 usage on failed attempts.
 
 See the [Day 2 benchmark results](docs/day2-benchmark.md).
+
+### Day 3 inpatient rules
+
+Newly processed claims expose `result.adjudication` at the normal status URL.
+The worker retains the original evidence, version, plan wording SHA-256 and
+page, clause references, assumptions, review reasons and line breakdown.
+Amounts are decimal rupee strings. The recommendation is provisional. No
+decision is submitted to the core. Existing ready jobs remain unchanged.
+
+[Rules, replay results and limitations](docs/day3-rules.md)
+
+## M7 · Admission-based rules from 1 January 2027
+
+The backend exposes claim type, network status, decision reason and provisional
+payment under `result.adjudication` on `GET /api/claims/{claim_id}`. The officer
+interface is deferred to frontend development.
+
+An explicit network flag wins. Otherwise set the optional environment variable
+`HOSPITAL_NETWORK_JSON='{"City Hospital":true,"Hill Clinic":false}'` to supply
+a hospital directory. Names match after case and punctuation normalization.
+An unmatched 2027 hospital produces a query with the plan-only estimate.
+Send `PATCH /api/claims/{claim_id}/network` with `{"network": false}` or
+`{"network": true}` to resolve an unknown status once and recalculate under a database row lock.
+The original recommendation is retained. No extraction or SOAP calls repeat.
+
+Set `ENABLE_EVAL=true` in the ignored .env and recreate the API and worker
+with `docker compose up -d --build --wait`. The hook is off by default.
+POST `/api/eval/claims` accepts claim_id, policy_number, files and a required
+boolean network. Supply direct public HTTP(S) file URLs on standard ports
+without redirects. The response contains only status_url. Poll that path.
+The ready result contains decision, numeric payable_amount, fields, fraud_flags
+and claim_type (`inpatient` or `daycare`). Use only synthetic files locally.
+
+### Before and after
+
+Each synthetic case starts with ₹50,000 billed. Before uses the original rules
+on identical inputs. Query amounts are provisional. The marked case has
+₹10,000 room rent and ₹40,000 doctor fees, deliberately included to test
+the waiver. The last case spans the year boundary.
+
+| Case | Before | M7 |
+|---|---|---|
+| Family, same-day dialysis | query ₹50,000 | approve ₹50,000 |
+| Family, discharge marked day-care, overnight | partial ₹30,000 | approve ₹50,000 |
+| Family, non-network inpatient | approve ₹50,000 | partial ₹42,500 |
+| Senior, non-network inpatient | partial ₹40,000 | partial ₹35,000 |
+| Smart, age 61, non-network day-care | query ₹45,000 | partial ₹37,500 |
+| Senior, non-network cataract day-care | query ₹24,000 | partial ₹21,000 |
+| Smart, age 60, non-network inpatient | approve ₹50,000 | partial ₹42,500 |
+| Senior, non-network admission 31 Dec 2026 | partial ₹40,000 | partial ₹40,000 |
+
+All eight expected outcomes passed. Replaying all 60 saved extractions kept
+60/60 decisions, amounts and line breakdowns identical. On the 20 gold
+claims both versions scored 14 exact amounts, ₹0.107 MAE and 70% decision
+agreement. The [existing approval discrepancy](docs/day3-rules.md) remains.
+The new cases exercise structured inputs. They do not measure recognition
+of day-care labels on unseen scans. A same-day or marked case with an
+unrecognized procedure or conflicting duration goes to officer review.
+
+```sh
+docker compose run --rm --no-deps worker python -m tests.test_m7
+docker compose run --rm --no-deps -T -e TEST_POSTGRES=1 worker python -m unittest discover -s tests
+docker compose run --rm --no-deps -T -v "$PWD/data/evaluations/day2:/batch:ro" worker python - < evaluations/replay_rules.py > data/evaluations/rules-m7.json
+```
+
+### Queue rollout
+
+Build and test first. Let old active workers finish before replacement and
+keep the PostgreSQL volume. The local rollout had no active or queued jobs.
+Pending jobs keep their inputs, network flag, attempt counter and checkpoints.
+Select the version from admission at processing time, never upload or retry
+time. A missing admission date requires review. The new extraction schema
+captures the verbatim stay label. Matching-model pages-v3 checkpoints with
+pre-cutoff admission remain reusable. For later or undated packets the
+worker refreshes extraction to obtain the label. A saved policy remains
+usable. Expired attempts cannot overwrite the current worker. The database
+integration test simulates lease expiry on both sides of the cutoff.
+
+### Day 3 · Policy interpretation and citations
+
+With the supplied ZIP in `data/`, run `.venv/bin/python -m evaluations.prepare_policies`
+before starting Compose. It checks the three policy SHA-256 hashes and installs
+only those PDFs under ignored `data/policies/`. The API and worker mount that
+directory read-only. Set `ENABLE_CLAUSE_LLM=true` in the ignored .env for
+synthetic Gemini interpretation and run `docker compose up -d --build --wait`.
+The example configuration leaves this paid step off. The stage reuses
+GEMINI_MODEL and GEMINI_KEY. Keep real claim data out of this hosted demo.
+
+Newly processed claims expose `result.policy_evidence` on the ordinary claims
+API. The evaluation hook stays unchanged. The evidence object includes plan,
+wording filename, digest, page, rules version, clause texts and links from
+one-based line IDs to clause numbers. M7 is identified as a separate client
+amendment. Clinical observations link to the claim document page. No existing
+ready jobs are rewritten.
+
+The three one-page PDFs each have 16 numbered clauses. The worker selects by
+plan and hash before direct clause lookup. There is no embedding service.
+Gemini receives up to 12 selected descriptions, procedure and diagnosis values,
+source references and candidate clauses. It selects a policy term or abstains.
+The backend displays a fixed interpretation for the selected clause. No model
+prose, amounts or recommendations are accepted. A verified finding requires a
+known observation, permitted clause, verbatim policy phrase and matching
+source words or reviewed alias. PDF whitespace is normalized.
+
+Use `policy_evidence.requires_review` for advisory follow-up. Uncertain or
+skipped observations, missing or changed PDFs, provider timeouts and invalid
+responses cannot change the calculated amount or decision. An unavailable
+model still permits deterministic citations when the PDF verifies. Valid
+model responses are checkpointed and revalidated on retry. A term match
+cannot establish clinical eligibility or replace officer review.
+
+#### Reproduce the citation checks
+
+After the Day 2 batch and M7 replay, run the offline audit and optional
+synthetic model evaluation.
+
+```sh
+docker compose run --rm --no-deps -T -v "$PWD/data/evaluations:/reports:ro" worker python - < evaluations/replay_clauses.py
+docker compose run --rm --no-deps -T worker python - < evaluations/clause_eval.py
+```
+
+The second command makes one Gemini request. Add `-e LIVE_CLAUSE_EXAMPLE=1`
+before `worker` in the first command to also test one live interpretation
+using saved CLM012 inputs, with ENABLE_CLAUSE_LLM enabled.
+
+- Offline coverage was 609 of 609 lines on 60 claims. This checks trace
+  references against the reviewed wording, not the correctness of every charge.
+- The initial eight-example test matched 7/8. A correct policy quotation about
+  room rent was irrelevant to a patient's dinner. After adding the independent
+  source check, the rerun matched 8/8, including two abstentions. These are
+  development examples, not a held-out accuracy estimate.
+- CLM012 linked bill line 11 on page 5 to 5.1, and the procedure and diagnosis
+  on page 3 to 4.3 and 3.2. The provisional amount stayed ₹40,000.

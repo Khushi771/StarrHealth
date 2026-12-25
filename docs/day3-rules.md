@@ -1,0 +1,59 @@
+# Inpatient adjudication v1
+
+The [plan table](../backend/app/core/policy_rules.py) pins the synthetic PDF
+hashes. All clauses are on page 1. The [engine](../backend/app/services/rules/engine.py)
+uses the plan returned by SOAP, normalized diagnosis and extracted bill lines.
+All amounts are provisional. No call to Gemini or SOAP is needed for calculation.
+
+| Plan | Normal / ICU daily limit | Cataract per eye | Co-pay |
+|---|---|---|---|
+| FAMILY | ₹6,000 / ₹12,000 | ₹35,000 | None |
+| SENIOR | ₹5,000 / ₹10,000 | ₹30,000 | 20% |
+| SMART | 1% / 2% of sum insured | ₹40,000 | 10% from age 61 at admission |
+
+Eligibility checks cover duration, day care, the 30-day illness wait with
+accident exception, two calendar years for specified conditions and exclusions.
+Clause 5.1 exclusions precede room proration. Only room rent, nursing, doctor,
+surgeon, anaesthetist and OT lines receive the room factor. The cataract
+ceiling precedes co-pay and the annual balance cap. Each stage uses Decimal,
+half-up paise and largest-remainder allocation with ties in bill order.
+
+For each line, billed minus excluded, prorated, sub_limit, copay and
+annual_limit equals payable. The worker returns clause reasons and page numbers.
+A Family claim with ₹16,000 rent for two days at ₹8,000, ₹4,000 nursing and
+₹2,000 medicines yields ₹12,000 + ₹3,000 + ₹2,000 = ₹17,000.
+
+## Evidence limits
+
+The [Evidence model](../backend/app/services/rules/eligibility.py) accepts
+verified dates, accident status, treatment exclusions, day-care status,
+hours, continuity, eye count and remaining cover. These supplemental fields
+are not yet populated by the upload pipeline. The baseline records assumptions
+about onset, overnight duration, continuity, one eye and available annual
+balance when applicable. Confirm these before settlement. The initial
+waiting window without sufficient evidence triggers a query. Mixed room
+segments or missing rates trigger review with unprorated estimates. Unknown
+plans return a query without an amount. A fraud signal requires investigation.
+The original wording does not include the day-care annexure.
+
+## Offline replay
+
+Run from the root after the Day 2 batch with the current worker image.
+
+```sh
+docker compose build worker
+docker compose run --rm --no-deps -T -v "$PWD/data/evaluations/day2:/batch:ro" worker python - < evaluations/replay_rules.py > data/evaluations/rules.json
+.venv/bin/python -m evaluations.score_rules
+```
+
+All 60 line totals reconciled. The replay produced 44 partial, 8 query and
+8 reject recommendations. Only 20 have gold labels. Of those, 14 amounts
+matched exactly, mean absolute error was ₹0.107 and maximum error was ₹0.56.
+The six non-exact amounts involved proration. Gold amounts are whole rupees
+and the exact rounding convention is unconfirmed.
+
+All 12 partial and both query labels matched. Six gold approvals pay less
+than billed, so the written full-payment rule classified all six as partial.
+For example CLM001 pays ₹51,300 against ₹51,950 billed. Overall agreement
+was 14/20. No gold rejections are available. Preserve this discrepancy until
+the organizer specifies how reduced payments should be classified.

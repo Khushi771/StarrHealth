@@ -41,8 +41,11 @@ async def upload(
 ):
     """Synthetic documents only. Pages are sent to Gemini for extraction."""
     inputs = await read_files(files)
+    return await queue(request.app.state.pool, claim_id, policy_number, network, inputs)
+
+
+async def queue(pool, claim_id, policy_number, network, inputs):
     digest = fingerprint(policy_number, network, inputs)
-    pool = request.app.state.pool
     url = {"status_url": f"/api/claims/{claim_id}"}
     existing = await claims.get_fingerprint(pool, claim_id)
     if existing == digest:
