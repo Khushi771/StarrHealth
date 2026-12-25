@@ -195,3 +195,36 @@ Extraction is reusable only with the same model and extraction version.
 Bump `EXTRACTION_VERSION` when changing extraction prompts or schema.
 The endpoint returns 202 with the status URL, 404 for an unknown claim and
 409 for any claim that is not failed. Keep this unauthenticated demo local.
+
+### Day 2 full synthetic benchmark
+
+Start the API and worker against a clean local test database to avoid matches
+against previous uploads. With the synthetic ZIP in `data/`, run the following
+from the repository root.
+
+```sh
+.venv/bin/python -m evaluations.batch
+.venv/bin/python -m evaluations.batch_score
+```
+
+The first command uses the configured Gemini account and read-only SOAP sandbox.
+It leaves network status unknown, preserves document order and polls at 300 ms.
+Each response is cached under ignored `data/evaluations/day2/`. Keep that
+directory paired with the same database and dataset when resuming. Reusing a
+server job without its local cache measures retrieval time. For a fresh
+benchmark use a separate database and cache. The runner pauses on three
+failures per lane. To speed up a running forward scan, use three workers and
+start one additional runner each with `--reverse-lane 0` and `--reverse-lane 1`.
+The reverse scans stop at existing jobs. Stable claim IDs prevent duplicate jobs.
+
+The second command scores saved results offline and writes `report.json` in
+the cache directory. It uses only the 20 gold rows for field metrics. The
+two explicitly documented anomalies are positive checks. Remaining claims
+have no complete fraud labels. Stage timings measure successful first attempts
+including checkpoint writes. Policy and extraction overlap. Total latency
+includes upload, queueing, retries and polling. The cost estimate covers
+recorded successful Gemini responses at standard rates and an illustrative
+₹90 per USD. It excludes infrastructure, taxes, credits and any unrecorded
+usage on failed attempts.
+
+See the [Day 2 benchmark results](docs/day2-benchmark.md).

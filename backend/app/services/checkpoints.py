@@ -1,6 +1,7 @@
 """Persist each provider response as soon as it succeeds."""
 
 import asyncio
+from time import perf_counter
 
 from app.core.gemini import worker_settings
 from app.core.gemini_constants import EXTRACTION_VERSION
@@ -47,15 +48,26 @@ async def get_extraction(pool, job, http, key):
     return data
 
 
+async def timed_step(name, operation, timings):
+    start = perf_counter()
+    value = await operation
+    timings[name] = perf_counter() - start
+    return value
+
+
 async def process(pool, job, policies, http, key):
     # Let the sibling finish and checkpoint even when one provider fails.
+    timings = {}
     policy, data = await asyncio.gather(
-        get_policy(pool, job, policies),
-        get_extraction(pool, job, http, key),
+        timed_step("policy", get_policy(pool, job, policies), timings),
+        timed_step("extraction", get_extraction(pool, job, http, key), timings),
         return_exceptions=True,
     )
     failures = [value for value in (policy, data) if isinstance(value, Exception)]
     if failures:
         raise ExceptionGroup("Provider steps failed", failures)
+    start = perf_counter()
     result = Extraction.model_validate(data["extraction"])
-    return dict(**data, policy=policy.model_dump(mode="json"), **reconcile(result, policy))
+    checks = reconcile(result, policy)
+    timings["reconciliation"] = perf_counter() - start
+    return dict(**data, policy=policy.model_dump(mode="json"), **checks, step_seconds=timings)

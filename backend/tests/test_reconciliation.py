@@ -108,3 +108,48 @@ class ReconciliationTests(unittest.TestCase):
 
     def test_punctuation_only_names_are_uncertain(self):
         self.assertEqual(compare_names("---", "..."), "uncertain")
+
+    def test_age_offset_requires_corroboration(self):
+        self.policy.age = 46
+        for page in self.packet.pages:
+            page.age = 46
+        result = self.check_packet()
+        age = result["reconciliation"]["fields"]["age"]
+        self.assertEqual(age["value"], 45)
+        self.assertEqual(age["evidence"][0]["comparison"], "within_tolerance")
+        self.assertFalse(result["fraud_flags"])
+        self.assertFalse(result["reconciliation"]["requires_review"])
+        self.packet.pages[0].age = 45
+        self.assertIn("name_age_mismatch", self.check_packet()["fraud_flags"])
+        self.packet.pages[0].age = None
+        self.assertIn("name_age_mismatch", self.check_packet()["fraud_flags"])
+
+    def test_larger_offset_or_policy_disagreement(self):
+        for page in self.packet.pages:
+            page.age = 47
+        self.policy.age = 47
+        self.assertIn("name_age_mismatch", self.check_packet()["fraud_flags"])
+        for page in self.packet.pages:
+            page.age = 46
+        self.assertIn("name_age_mismatch", self.check_packet()["fraud_flags"])
+
+    def test_diagnosis_preserves_source(self):
+        self.packet.pages[0].diagnosis = "Cataract"
+        self.packet.pages[1].diagnosis = "Catarat (H25.9)"
+        field = self.check_packet()["reconciliation"]["fields"]["diagnosis"]
+        self.assertEqual(field["value"], "Cataract")
+        self.assertEqual(field["raw_value"], "Catarat (H25.9)")
+        self.assertEqual(field["code"], "H25.9")
+        self.assertEqual(field["page"], 2)
+        self.assertEqual(field["status"], "consistent")
+        self.assertEqual(self.packet.pages[1].diagnosis, "Catarat (H25.9)")
+
+    def test_diagnosis_keeps_qualifiers_and_code_conflicts(self):
+        self.packet.pages[1].diagnosis = "Fever (suspected)"
+        self.assertEqual(
+            self.check_packet()["reconciliation"]["fields"]["diagnosis"]["value"],
+            "Fever (suspected)",
+        )
+        self.packet.pages[0].diagnosis = "Cataract (H25.9)"
+        self.packet.pages[1].diagnosis = "Cataract (H26.9)"
+        self.assertIn("diagnosis", self.check_packet()["reconciliation"]["conflicts"])

@@ -3,6 +3,7 @@
 import asyncio
 import json
 from decimal import Decimal
+from time import perf_counter
 
 from app.core.worker_constants import LEASE_SECONDS, RETRY_DELAY_SECONDS
 from app.services.fraud import fingerprints, match_reason
@@ -161,6 +162,7 @@ async def register_bills(conn, claim_id, keys):
 
 
 async def complete(pool, job, result):
+    start = perf_counter()
     keys = await asyncio.to_thread(fingerprints, result["extraction"]["pages"], job["pages"])
     async with pool.acquire() as conn, conn.transaction():
         current = await conn.fetchval(
@@ -174,6 +176,7 @@ async def complete(pool, job, result):
         if not current:
             return
         matches = await register_bills(conn, job["claim_id"], keys)
+        result.setdefault("step_seconds", {})["bill_matching"] = perf_counter() - start
         result["duplicate_bills"] = matches
         if matches:
             result["fraud_flags"].append("duplicate_bill")
