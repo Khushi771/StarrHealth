@@ -565,3 +565,35 @@ reference. GetClaimStatus cannot prove which request created that record.
 
 The PostgreSQL suite uses simulated SOAP responses for submission tests.
 No live core writes are required.
+
+### Day 4 · Officer claims queue
+
+Start the API on 127.0.0.1 port 8000. From `frontend/` with Node 22.12+
+run `npm ci` and `npm run dev`. Open http://127.0.0.1:5173.
+Vite proxies /api to the local backend. Use only synthetic claims in this
+unauthenticated pilot. Fonts and icons are bundled locally.
+
+Summary cards show queue-wide totals. Selecting one replaces the current
+filters. Search matches claim ID, policy number, patient or hospital.
+Select a claim ID to expand its summary. On narrow screens scroll the table
+horizontally. The queue refreshes every two seconds during active processing
+and every 30 seconds when idle.
+
+Run `npm run build` for type checking and production assets. With the dev
+server running on port 5173, Chrome installed and the synthetic queue loaded
+(more than ten claims including flagged and ready cases), run `npm test`.
+The browser test uses live local reads and simulates active processing for
+the polling check. It does not modify claims.
+
+### Day 4 · Claim detail
+
+Choose **Open** on a queue row. Select a page number next to a field or bill
+item to view the corresponding scan. Expand a field's sources to compare
+observations. Policy records can have no document page. The API provides
+page references without text coordinates, so the viewer marks the selected
+page and leaves the scan unannotated.
+
+Use the page selector for the full packet, including duplicates. Zoom,
+rotation and reset affect only the preview. Changing pages resets the view.
+Return via **Claims queue** to preserve filters and pagination in the same
+session. The detail browser test uses the synthetic CLM029 packet.
