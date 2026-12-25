@@ -116,7 +116,7 @@ With the evaluation environment and claims ZIP installed, run:
 
 This sends the first packet to POST /api/claims/upload as multipart files with claim_id and policy_number. The optional network flag stays unknown when absent. Uploads accept readable PDF, JPEG and PNG documents with limits of 40 pages, 12 MiB for the original packet and 12 MiB for its rendered images. The API renders before returning 202. Each new job may incur model charges.
 
-Poll the returned status_url with GET. The worker runs SOAP lookup and Gemini extraction concurrently. Ready means extraction and policy lookup completed. Decimal amounts are strings. Source references index the pages array starting at 1. Inspect printed total_billed separately from line_total. Only impossible dates and arithmetic discrepancies are checked so far. No payable calculation, officer approval, decision submission or evaluation hook is included.
+Poll the returned status_url with GET. The worker runs SOAP lookup and Gemini extraction concurrently. Ready means extraction and policy lookup completed. Decimal amounts are strings. Source references index the pages array starting at 1. Inspect printed total_billed separately from line_total. See the later sections for adjudication, review, submission and evaluation.
 
 PostgreSQL stores rendered pages, filenames, policy details and results until manually cleared. Reusing an ID with the same ordered bytes, policy and network flag returns its existing job, even if failed. Changed inputs return 409. A worker can reclaim a job after five minutes. See processing recovery below. The demo checks the returned fields locally against gold after processing.
 
@@ -393,7 +393,7 @@ The expected result is 17 hours and a query for day-care eligibility.
 
 The local [API documentation](http://127.0.0.1:8000/docs) includes the claims
 management routes. Use only synthetic data. Authentication, owner permissions,
-audit events and final officer decisions are separate work.
+and production permissions are separate work.
 
 | Method | Path | Purpose |
 |---|---|---|
@@ -429,7 +429,7 @@ A stale assignment returns 409. Unknown claims return 404.
 Review status is derived. Active jobs are pending, failed jobs are failed,
 and completed jobs with outstanding checks, fraud flags, advisory review,
 queries or missing recommendations need review (`needs_review`). Other
-recommendations are `awaiting_approval`. None represent final approval.
+recommendations are `awaiting_approval`. Final review states are documented below.
 
 Queue time runs from upload persistence to the first worker pickup. Processing
 time includes retries and recovery until completion. Turnaround measures
@@ -481,4 +481,87 @@ on claim_events. A privileged database owner can still change triggers.
 Keep the unauthenticated API local to the synthetic pilot. Production
 deployment needs authenticated identities, authorized history access,
 separate migration and runtime credentials, and protected retention.
-Approval, overrides and core submission will need events when implemented.
+Officer review events are described below. Core submission transitions also appear in the audit trail.
+
+### Day 4 · Officer approval, corrections and overrides
+
+Use only synthetic data. The pilot requires a self-reported `X-Officer-ID`
+for review. It checks the assigned owner where present. Production authentication and role enforcement remain separate work.
+
+1. Read `GET /api/claims/{claim_id}/details`. Check the recommendation, flags,
+   supporting evidence and current revision.
+2. Send one action to `POST /api/claims/{claim_id}/review` with the revision
+   you read and the officer header. The table shows independent examples.
+3. Inspect the response before taking another action. Every accepted change
+   advances the revision. HTTP 409 means refresh the claim or resolve the
+   workflow conflict. Invalid amounts, targets and missing reasons return 422.
+
+| Action | Example JSON body |
+|---|---|
+| Accept the recommendation, including a recommended partial or rejection | `{"revision":0,"action":"approve"}` |
+| Request more evidence | `{"revision":0,"action":"request_evidence","reason":"Verify missing discharge time"}` |
+| Resolve an open evidence request | `{"revision":1,"action":"resolve_evidence","reason":"Checked signed discharge summary"}` |
+| Correct a page and its bill line | `{"revision":0,"action":"correct","reason":"Verified invoice","changes":[{"target":"page","index":1,"field":"total_billed","value":"45000.00"},{"target":"line","index":1,"field":"amount","value":"45000.00"}]}` |
+| Correct an eligibility observation on page 2 | `{"revision":0,"action":"correct","reason":"Checked duration","changes":[{"target":"eligibility","index":2,"field":"stay_hours","value":"17","quote":"Duration 17 hours"}]}` |
+| Recalculate from saved evidence, including older jobs without recommendations | `{"revision":0,"action":"recalculate","reason":"Apply current engine to saved packet"}` |
+| Override the decision or amount | `{"revision":0,"action":"override","decision":"partial","payable_amount":"36000.00","reason":"Verified deductible adjustment"}` |
+
+Page and line indexes start at one in the original packet and extracted line
+array respectively. Correct the original occurrence of a duplicate page.
+Corrections replace existing observations, recompute source selection, checks,
+applicable bill matches, policy rules and deterministic citations. They also
+address a pending evidence request. Recalculation uses stored data, so it
+cannot recover missing documents. Previous model interpretations stay in
+their original revision. Neither action finalizes a recommendation or makes
+provider calls. Evidence requests record an internal state without sending messages.
+
+Ordinary approval cannot accept a query or a fraud hold. Advisory policy
+warnings require a reason. Overrides require an explicit outcome and reason.
+A rejection pays zero, a partial payment is positive and below billed, and
+approval pays the full bill. Payment cannot exceed the sum insured. A 2027
+payment requires known network status. These checks do not confirm remaining
+annual balance. Final officer decisions are locked in this workflow.
+
+Queue fields `decision` and `payable_amount` remain provisional. Read
+`final_decision`, `final_payable_amount` and `result.review` for the officer's
+outcome. Filter by final_decision or review_status. Metrics include final
+turnaround from intake, approval and override counts, and override rate
+among finalized claims. The evaluation hook continues reporting automated results.
+
+Use `GET /api/claims/{claim_id}/revisions/{revision}` for the original result
+(revision 0) or a saved revision. Full snapshots contain sensitive evidence.
+The [review trigger](backend/app/db/review.sql) stores them separately from
+audit summaries. Revision, current result and audit event commit together.
+
+### Day 4 · SOAP decision submission and reconciliation
+
+Approval and override finalize a local decision. Sending it requires a separate
+action. The evaluation hook never queues a core submission. Use synthetic claims
+only while officer identity is self-reported.
+
+Under `/api/claims/{claim_id}`, both POST requests require the final reviewing
+officer's `X-Officer-ID` and the current revision, for example `{"revision":1}`.
+
+| Method and path | Effect |
+| --- | --- |
+| POST `/submission` | Queue the saved final decision and amount. Repeating the request returns the same submission. |
+| GET `/submission` | Read local state, request ID, receipt, last observed core status and error. Returns 404 before submission. |
+| POST `/submission/reconcile` | Schedule a read-only check for a failed, conflicting or reconciled submission. |
+
+HTTP 202 acknowledges local scheduling. Poll through `queued`, `processing`
+and `retry`. Investigate `conflict` or `failed` before taking further action.
+A failed request can still have reached the core. Use reconciliation to check.
+
+The worker checks GetClaimStatus before sending. Only PENDING with empty
+reference and amount allows a write. PostgreSQL stores the request ID before
+the first attempt. Retries reuse it. Once a receipt is stored, all checks are
+read-only. A pre-existing record blocks submission.
+
+A reconciled result checks amount and reference against the receipt and
+accepts a matching decision status. If both responses report the same generic
+success status, the core has not independently confirmed the decision code.
+After a lost receipt, a matching explicit decision and amount can recover the
+reference. GetClaimStatus cannot prove which request created that record.
+
+The PostgreSQL suite uses simulated SOAP responses for submission tests.
+No live core writes are required.

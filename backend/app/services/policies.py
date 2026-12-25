@@ -71,19 +71,18 @@ class PolicyClient:
             self._uses += 1
             return self._token
 
-    async def lookup(self, number: str) -> Policy:
+    async def authenticated(self, operation: str, **fields: str) -> xml._Element:
         token = await self._session()
         try:
-            return await self._fetch(number, token)
+            return await call(self.http, self.settings, operation, SessionToken=token, **fields)
         except CoreError as exc:
             if exc.code != SESSION_EXPIRED:
                 raise
-        return await self._fetch(number, await self._session(expired=token))
+        token = await self._session(expired=token)
+        return await call(self.http, self.settings, operation, SessionToken=token, **fields)
 
-    async def _fetch(self, number: str, token: str) -> Policy:
-        reply = await call(
-            self.http, self.settings, GET_POLICY, SessionToken=token, PolicyNumber=number
-        )
+    async def lookup(self, number: str) -> Policy:
+        reply = await self.authenticated(GET_POLICY, PolicyNumber=number)
         node = reply.find("{*}Policy")
         if node is None:
             raise CoreError("INVALID_RESPONSE")

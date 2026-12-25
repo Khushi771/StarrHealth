@@ -1,12 +1,20 @@
-"""SOAP 1.1 wire format and retries for read-only operations."""
+"""SOAP 1.1 wire format. Only reads can retry transport failures inline."""
 
 import asyncio
+import random
 
 import httpx
 from lxml import etree as xml
 
 from app.core.config import SoapSettings
-from app.core.soap_constants import CONTENT_TYPE, CORE, RETRYABLE_STATUS_CODES, SOAP, SYSTEM_BUSY
+from app.core.soap_constants import (
+    CONTENT_TYPE,
+    CORE,
+    RETRYABLE_STATUS_CODES,
+    SOAP,
+    SUBMIT_DECISION,
+    SYSTEM_BUSY,
+)
 
 
 class CoreError(Exception):
@@ -59,7 +67,9 @@ async def call(
     client: httpx.AsyncClient, settings: SoapSettings, operation: str, **fields: str
 ) -> xml._Element:
     headers = {"Content-Type": CONTENT_TYPE, "SOAPAction": operation}
-    for attempt in range(settings.max_attempts):
+    # The outbox must check status before replaying a potentially accepted write.
+    attempts = 1 if operation == SUBMIT_DECISION else settings.max_attempts
+    for attempt in range(attempts):
         try:
             response = await client.post(
                 str(settings.endpoint_url), content=envelope(operation, fields), headers=headers
@@ -70,6 +80,8 @@ async def call(
                 raise
         except httpx.TransportError:
             pass
-        if attempt + 1 < settings.max_attempts:
-            await asyncio.sleep(settings.backoff_seconds * 2**attempt)
+        if attempt + 1 < attempts:
+            await asyncio.sleep(
+                min(10, settings.backoff_seconds * 2**attempt) * random.uniform(0.5, 1)
+            )
     raise CoreError("UNAVAILABLE")

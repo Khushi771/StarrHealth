@@ -5,8 +5,13 @@ import json
 from app.schemas.queue import Filters, QueueQuery
 
 SUMMARY = """
-    SELECT claim_id, policy_number, owner, status, attempts, error,
+    SELECT claim_id, revision, policy_number, owner, status, attempts, error,
         created_at, started_at, finished_at,
+        result #>> '{review,decision}' AS final_decision,
+        (result #>> '{review,payable_amount}')::numeric AS final_payable_amount,
+        CASE WHEN result #>> '{review,decision}' IS NOT NULL THEN
+            EXTRACT(epoch FROM (result #>> '{review,reviewed_at}')::timestamptz-created_at)::float
+        END AS final_turnaround_seconds,
         jsonb_array_length(sources) AS page_count,
         COALESCE(network,(result #>> '{adjudication,network}')::boolean) AS network,
         result #>> '{extraction,patient_name}' AS patient_name,
@@ -20,6 +25,9 @@ SUMMARY = """
         ARRAY(SELECT jsonb_object_keys(checkpoints) ORDER BY 1) AS saved_steps,
         CASE WHEN status='failed' THEN 'failed'
              WHEN status!='ready' THEN 'pending'
+             WHEN result #>> '{review,action}'='approve' THEN 'approved'
+             WHEN result #>> '{review,action}'='override' THEN 'overridden'
+             WHEN result #>> '{review,action}'='request_evidence' THEN 'evidence_requested'
              WHEN result #>> '{adjudication,decision}' IS NULL
                OR result #>> '{adjudication,decision}'='query'
                OR result #>> '{reconciliation,requires_review}'='true'
@@ -38,7 +46,15 @@ SUMMARY = """
 
 def filtered(query: Filters):
     conditions, args = [], []
-    for name in ("status", "decision", "claim_type", "review_status", "owner", "network"):
+    for name in (
+        "status",
+        "decision",
+        "final_decision",
+        "claim_type",
+        "review_status",
+        "owner",
+        "network",
+    ):
         value = getattr(query, name)
         if value is not None:
             args.append(value)
@@ -96,6 +112,12 @@ async def metrics(pool, query: Filters):
             count(*) FILTER (WHERE review_status='needs_review') AS needs_review,
             count(*) FILTER (WHERE review_status='awaiting_approval') AS awaiting_approval,
             count(*) FILTER (WHERE cardinality(fraud_flags)>0) AS flagged,
+            count(*) FILTER (WHERE review_status='approved') AS approved,
+            count(*) FILTER (WHERE review_status='overridden') AS overridden,
+            count(*) FILTER (WHERE review_status='evidence_requested') AS evidence_requested,
+            count(*) FILTER (WHERE review_status='overridden')::float /
+                nullif(count(final_decision),0) AS override_rate,
+            avg(final_turnaround_seconds) AS mean_final_turnaround_seconds,
             count(turnaround_seconds) AS timed_ready,
             avg(queue_seconds) FILTER (WHERE turnaround_seconds IS NOT NULL) AS mean_queue_seconds,
             avg(processing_seconds) FILTER (WHERE turnaround_seconds IS NOT NULL) AS mean_processing_seconds,

@@ -32,6 +32,8 @@ async def confirm_network(claim_id: str, choice: NetworkChoice, conn: OfficerCon
     if not row:
         raise HTTPException(404, "Completed claim not found")
     result = json.loads(row["result"])
+    if result.get("review", {}).get("decision"):
+        raise HTTPException(409, "This claim has a final decision")
     prior = result.get("adjudication", {})
     if (
         row["network"] is not None
@@ -57,7 +59,7 @@ async def confirm_network(claim_id: str, choice: NetworkChoice, conn: OfficerCon
     result["network_source"] = "officer"
     result["previous_adjudication"] = prior
     await conn.execute(
-        "UPDATE claim_jobs SET network=$2,result=$3 WHERE claim_id=$1",
+        "UPDATE claim_jobs SET network=$2,result=$3,revision=revision+1 WHERE claim_id=$1",
         claim_id,
         choice.network,
         json.dumps(result),

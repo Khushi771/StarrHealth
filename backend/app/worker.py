@@ -20,6 +20,7 @@ from app.db.connection import create_pool
 from app.services.checkpoints import process, reusable_extraction
 from app.services.policies import PolicyClient
 from app.services.soap import CoreError
+from app.services.submission import run_outbox
 
 
 def classify_failure(error: Exception) -> tuple[str, bool]:
@@ -65,12 +66,14 @@ async def main():
     try:
         async with httpx.AsyncClient(timeout=settings.timeout_seconds) as http:
             policies = PolicyClient(http, settings)
-            while True:
-                job = await acquire(pool)
-                if job is None:
-                    await asyncio.sleep(POLL_SECONDS)
-                    continue
-                await handle(pool, job, policies, http, key)
+            async with asyncio.TaskGroup() as group:
+                group.create_task(run_outbox(pool, policies))
+                while True:
+                    job = await acquire(pool)
+                    if job is None:
+                        await asyncio.sleep(POLL_SECONDS)
+                        continue
+                    await handle(pool, job, policies, http, key)
     finally:
         await pool.close()
 

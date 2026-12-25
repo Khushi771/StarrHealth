@@ -37,7 +37,13 @@ async def initialize(pool):
         )
     """)
     # Install the schema, safe summaries and trigger together in one PostgreSQL transaction.
-    scripts = ("audit.sql", "audit_summaries.sql", "audit_events.sql")
+    scripts = (
+        "audit.sql",
+        "audit_summaries.sql",
+        "audit_events.sql",
+        "review.sql",
+        "submission.sql",
+    )
     audit_sql = "\n".join(Path(__file__).with_name(name).read_text() for name in scripts)
     await pool.execute(audit_sql, timeout=60)
 

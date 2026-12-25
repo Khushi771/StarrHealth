@@ -11,8 +11,20 @@ class Filters(BaseModel):
     q: str | None = Field(None, min_length=1, max_length=120)
     status: Literal["queued", "processing", "ready", "failed"] | None = None
     decision: Literal["approve", "partial", "reject", "query"] | None = None
+    final_decision: Literal["approve", "partial", "reject"] | None = None
     claim_type: Literal["daycare", "inpatient"] | None = None
-    review_status: Literal["pending", "failed", "needs_review", "awaiting_approval"] | None = None
+    review_status: (
+        Literal[
+            "pending",
+            "failed",
+            "needs_review",
+            "awaiting_approval",
+            "approved",
+            "overridden",
+            "evidence_requested",
+        ]
+        | None
+    ) = None
     owner: str | None = Field(None, min_length=1, max_length=80)
     unassigned: bool | None = None
     flagged: bool | None = None
