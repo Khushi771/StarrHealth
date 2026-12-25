@@ -28,7 +28,7 @@ BEGIN
         PERFORM record_claim_event(NEW, review->>'action','officer',review->>'reason',
             ruling_summary(OLD.result->'adjudication') || jsonb_build_object('revision',OLD.revision),
             ruling_summary(NEW.result->'adjudication') || jsonb_build_object(
-                'revision',NEW.revision,'final_decision',review->'decision',
+                'revision',NEW.revision,'active_seconds',review->'active_seconds','final_decision',review->'decision',
                 'final_amount',review->'payable_amount','changed_fields',review->'changed_fields',
                 'result_sha256',evidence_hash(NEW.result)));
     END IF;

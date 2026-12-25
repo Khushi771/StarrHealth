@@ -5,11 +5,13 @@ import random
 from decimal import Decimal, InvalidOperation
 
 from app.core.soap_constants import (
+    DECIDED,
     DECISION_STATUSES,
     EMPTY_STATUS,
     GET_STATUS,
     INVALID_REQUEST,
     POLICY_NOT_FOUND,
+    RECORDED,
     SUBMIT_DECISION,
 )
 from app.core.worker_constants import POLL_SECONDS, PROCESS_TIMEOUT_SECONDS
@@ -68,6 +70,9 @@ def mismatch(job, observed):
     status = observed["status"]
     expected = DECISION_STATUSES[job["decision"].upper()]
     receipt = job["receipt_status"]
+    # DECIDED alone cannot identify our write after a lost receipt.
+    if job["reference"] and receipt == RECORDED and status == DECIDED:
+        return None
     if receipt not in expected and any(receipt in group for group in DECISION_STATUSES.values()):
         return "STATUS_MISMATCH"
     matches_decision = status in expected

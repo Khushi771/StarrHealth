@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 class Action(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    active_seconds: int | None = Field(default=None, ge=0, le=86400, strict=True)
     revision: int = Field(ge=0, strict=True)
     reason: str = Field(min_length=1, max_length=240)
 

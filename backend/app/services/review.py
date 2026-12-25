@@ -96,6 +96,36 @@ def correct(packet, changes):
     return changed
 
 
+def price_with_citations(claim, policy, checks, network):
+    if network is None:
+        network = hospital_network(checks["reconciliation"]["fields"]["hospital_name"]["value"])
+    ruling = adjudicate(claim, policy, checks, network=network)
+    try:
+        clauses = registry(ruling.get("plan"), ruling.get("wording_sha256"))
+        evidence = dict(**citations(ruling, clauses), status="rules_only")
+    except (ValueError, OSError):
+        evidence = dict(status="unverified_wording", requires_review=True)
+    return ruling, evidence
+
+
+def preview(item):
+    """Price older extraction-only packets without creating an officer revision."""
+    result = item.get("result") or {}
+    if item["status"] != "ready" or result.get("adjudication") or result.get("review"):
+        return None
+    try:
+        claim = PageExtraction.model_validate(result.get("extraction")).consolidate(
+            len(item["pages"])
+        )
+        policy = Policy.model_validate(result.get("policy"))
+        checks = reconcile(claim, policy)
+        checks["fraud_flags"] = sorted(set(checks["fraud_flags"]) | set(item["fraud_flags"]))
+        ruling, evidence = price_with_citations(claim, policy, checks, item["network"])
+    except (ValueError, ArithmeticError):
+        return None
+    return dict(adjudication=ruling, policy_evidence=evidence, **checks)
+
+
 async def recalculate(conn, row, result, action):
     packet = PageExtraction.model_validate(result["extraction"])
     policy = Policy.model_validate(result["policy"])
@@ -120,15 +150,7 @@ async def recalculate(conn, row, result, action):
     if matches:
         checks["fraud_flags"].append("duplicate_bill")
         checks["reconciliation"]["requires_review"] = True
-    network = row["network"]
-    if network is None:
-        network = hospital_network(checks["reconciliation"]["fields"]["hospital_name"]["value"])
-    ruling = adjudicate(claim, policy, checks, network=network)
-    try:
-        clauses = registry(ruling.get("plan"), ruling.get("wording_sha256"))
-        evidence = dict(**citations(ruling, clauses), status="rules_only")
-    except (ValueError, OSError):
-        evidence = dict(status="unverified_wording", requires_review=True)
+    ruling, evidence = price_with_citations(claim, policy, checks, row["network"])
     result.update(
         **checks,
         extraction=claim.model_dump(mode="json"),

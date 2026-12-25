@@ -63,45 +63,6 @@ button:disabled {
   width: min(92%, 1360px);
   margin: auto;
 }
-header {
-  background: white;
-  border-bottom: 1px solid var(--line);
-}
-.bar {
-  height: 72px;
-}
-strong {
-  font-size: 21px;
-  letter-spacing: -0.8px;
-  gap: 0 !important;
-}
-strong svg {
-  margin-right: 10px;
-}
-strong span,
-.clear,
-.claim button {
-  color: var(--teal);
-}
-.workspace {
-  border-left: 1px solid var(--line);
-  padding: 4px 20px;
-  margin-left: 14px;
-  color: var(--muted);
-}
-.profile {
-  margin-left: auto;
-  font-weight: 550;
-  font-size: 13px;
-}
-.profile svg {
-  background: #e3f5f2;
-  color: var(--teal);
-  padding: 8px;
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-}
 .heading {
   margin: 32px 0 22px;
   gap: 16px;
@@ -356,9 +317,7 @@ footer button {
   .tools {
     gap: 8px;
   }
-  .workspace {
-    display: none;
-  }
+
   th,
   td {
     padding: 12px;
@@ -366,8 +325,7 @@ footer button {
 }
 @media (max-width: 640px) {
   .sync,
-  .profile,
-  i {
+  .profile {
     display: none;
   }
   .heading {
@@ -405,4 +363,41 @@ footer button {
   .empty {
     text-align: center;
   }
+}
+.assignDialog {
+  width: min(390px, 92vw);
+  border: 0;
+  border-radius: 14px;
+  color: inherit;
+  padding: 24px;
+  overflow-wrap: anywhere;
+}
+.assignDialog::backdrop {
+  background: #14284066;
+}
+.assignDialog h2 {
+  font-size: 18px;
+  margin: 0 0 18px;
+}
+.assignDialog label {
+  display: grid;
+}
+.assignDialog form > div,
+.assignmentNotice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.assignDialog form > div {
+  justify-content: flex-end;
+  margin-top: 20px;
+}
+.assignmentNotice {
+  background: #edf8f6;
+  justify-content: space-between;
+  padding: 10px 20px;
+}
+.assignmentNotice button {
+  padding: 5px 10px;
 }

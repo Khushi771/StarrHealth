@@ -200,3 +200,27 @@ class SubmissionTests(DatabaseTest):
         await self.authorize()
         result = await self.cycle(TOKEN, EMPTY, RECEIPT.replace("PARTIAL", "REJECTED"), MATCH)
         self.assertEqual(result["error"], "STATUS_MISMATCH")
+
+    async def test_sandbox_recorded_then_decided(self):
+        await self.authorize()
+        receipt = RECEIPT.replace("PARTIAL", "RECORDED")
+        decided = MATCH.replace("PARTIAL", "DECIDED")
+        result = await self.cycle(TOKEN, EMPTY, receipt, decided.replace("40000", "39000"))
+        self.assertEqual(result["error"], "AMOUNT_MISMATCH")
+        for reply, error in [
+            (decided.replace("R1", "R2"), "REFERENCE_MISMATCH"),
+            (decided.replace("DECIDED", "UNKNOWN"), "STATUS_MISMATCH"),
+            (decided, None),
+        ]:
+            await self.http.post("submission/reconcile", json={"revision": 1})
+            result = await self.cycle(reply)
+            self.assertEqual(result["error"], error)
+        self.assertEqual(result["state"], "reconciled")
+        self.assertEqual(len(self.writes), 1)
+
+    async def test_decided_without_receipt_is_ambiguous(self):
+        await self.authorize()
+        await self.cycle(TOKEN, EMPTY, httpx.ReadTimeout("lost response"))
+        result = await self.cycle(MATCH.replace("PARTIAL", "DECIDED"))
+        self.assertEqual(result["error"], "STATUS_MISMATCH")
+        self.assertEqual(len(self.writes), 1)

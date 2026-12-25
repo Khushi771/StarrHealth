@@ -1,5 +1,10 @@
+import { CircleCheck, Info } from "lucide-react";
+import { AssignClaim } from "./AssignClaim";
+import { AuditTrail } from "./AuditTrail";
+import { OfficerActions } from "./OfficerActions";
+import { Adjudication, type Report } from "./Adjudication";
 import { useEffect, useState } from "react";
-import { ArrowLeft, FileText } from "lucide-react";
+import { ArrowLeft, FileText, X, ClipboardCheck } from "lucide-react";
 import type { Claim } from "./queue";
 import {
   DocumentViewer,
@@ -25,15 +30,25 @@ type Field = {
 };
 type Extraction = {
   pages: Observation[];
-  lines: { description: string; amount: Value; page: number }[];
+  lines: {
+    category: string;
+    description: string;
+    amount: Value;
+    page: number;
+  }[];
   sources: Record<string, number | null>;
 };
-type Detail = Claim & {
+export type Detail = Claim & {
+  revision: number;
+  preview?: Report;
   pages: SourcePage[];
-  result: {
-    extraction?: Extraction;
-    reconciliation?: { fields: Record<string, Field> };
-  } | null;
+  result:
+    | (Report & {
+        review?: { officer: string; action: string; reason: string };
+        extraction?: Extraction;
+        reconciliation?: { fields: Record<string, Field> };
+      })
+    | null;
 };
 const priority = [
   "patient_name",
@@ -179,10 +194,24 @@ function Fields({
   );
 }
 
-export function ClaimDetail({ id }: { id: string }) {
+export function ClaimDetail({
+  id,
+  officer,
+  setOfficer,
+  refreshQueue,
+}: {
+  id: string;
+  officer: string;
+  setOfficer: (id: string) => void;
+  refreshQueue: () => void;
+}) {
+  const [assigning, assign] = useState(false);
+  const [message, notify] = useState<{ text: string; success: boolean }>();
   const [claim, setClaim] = useState<Detail>();
   const [error, setError] = useState("");
   const [attempt, retry] = useState(0);
+  const [panel, setPanel] = useState("pricing");
+
   const [current, setCurrent] = useState(1);
   useEffect(() => {
     const controller = new AbortController();
@@ -217,6 +246,7 @@ export function ClaimDetail({ id }: { id: string }) {
       controller.abort();
     };
   }, [id, attempt]);
+
   function select(page: number) {
     setCurrent(page);
     if (window.matchMedia("(max-width: 840px)").matches)
@@ -245,15 +275,112 @@ export function ClaimDetail({ id }: { id: string }) {
       ) : (
         <>
           <div className="identity">
-            <h1>{claim.patient_name || claim.claim_id}</h1>
-            <span className={"badge " + claim.review_status}>
-              {label(
-                claim.review_status === "pending"
-                  ? claim.status
-                  : claim.review_status,
+            <div className="patientHeading">
+              <h1>{claim.patient_name || claim.claim_id}</h1>
+              <span className={"badge " + claim.review_status}>
+                {label(
+                  claim.review_status === "pending"
+                    ? claim.status
+                    : claim.review_status,
+                )}
+              </span>
+            </div>
+            <div className="claimButtons">
+              {claim.owner ? (
+                <span className="ownerLabel">Owner · {claim.owner}</span>
+              ) : (
+                (!claim.final_decision || claim.result?.review?.officer) && (
+                  <button
+                    className="actionTrigger"
+                    onClick={() => {
+                      notify(undefined);
+                      assign(true);
+                    }}
+                  >
+                    Assign to me
+                  </button>
+                )
               )}
-            </span>
+              <button
+                className="refresh actionTrigger"
+                disabled={!claim.owner}
+                title={claim.owner ? undefined : "Assign this claim first"}
+                popoverTarget="officerActions"
+              >
+                <ClipboardCheck size={17} />
+                Officer actions
+              </button>
+            </div>
           </div>
+          {assigning && (
+            <AssignClaim
+              claimID={claim.claim_id}
+              requiredOfficer={
+                claim.final_decision ? claim.result?.review?.officer : undefined
+              }
+              officer={officer}
+              cancel={() => assign(false)}
+              finish={(text, owner) => {
+                if (owner) {
+                  setOfficer(owner);
+                  setClaim({ ...claim, owner });
+                }
+                assign(false);
+                notify({ text, success: !!owner });
+                retry((n) => n + 1);
+                refreshQueue();
+              }}
+            />
+          )}
+          {message && (
+            <div
+              className={"assignmentNotice" + (message.success ? "" : " info")}
+              role="status"
+            >
+              {message.success ? <CircleCheck size={19} /> : <Info size={19} />}
+              <span>{message.text}</span>
+              <button
+                aria-label="Dismiss assignment message"
+                onClick={() => notify(undefined)}
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
+          <aside
+            id="officerActions"
+            popover="auto"
+            aria-label="Officer actions"
+          >
+            <div className="actionTitle">
+              <div>
+                <b>Officer actions</b>
+                <small>
+                  {claim.patient_name} · {claim.claim_id}
+                </small>
+              </div>
+              <button
+                aria-label="Close officer actions"
+                popoverTarget="officerActions"
+                popoverTargetAction="hide"
+              >
+                <X size={18} />
+              </button>
+            </div>
+            {claim.owner && (
+              <OfficerActions
+                key={claim.revision}
+                claim={claim}
+                officer={officer}
+                setOfficer={setOfficer}
+                select={select}
+                reload={() => {
+                  retry((n) => n + 1);
+                  refreshQueue();
+                }}
+              />
+            )}
+          </aside>
           <div className="meta">
             {[
               claim.claim_id,
@@ -273,8 +400,39 @@ export function ClaimDetail({ id }: { id: string }) {
               select={select}
             />
             <section className="facts">
-              <h2>Extracted fields</h2>
-              <Fields claim={claim} current={current} select={select} />
+              <nav className="panels" aria-label="Claim information">
+                <button
+                  aria-pressed={panel === "pricing"}
+                  onClick={() => setPanel("pricing")}
+                >
+                  Adjudication{" "}
+                  {claim.fraud_flags.length > 0 && (
+                    <span>{claim.fraud_flags.length}</span>
+                  )}
+                </button>
+                <button
+                  aria-pressed={panel === "fields"}
+                  onClick={() => setPanel("fields")}
+                >
+                  Extracted fields
+                </button>
+                <button
+                  aria-pressed={panel === "history"}
+                  onClick={() => setPanel("history")}
+                >
+                  Audit trail
+                </button>
+              </nav>
+              {panel === "history" ? (
+                <AuditTrail
+                  key={claim.revision + "-" + claim.owner}
+                  id={claim.claim_id}
+                />
+              ) : panel === "pricing" ? (
+                <Adjudication claim={claim} select={select} />
+              ) : (
+                <Fields claim={claim} current={current} select={select} />
+              )}
             </section>
           </div>
         </>

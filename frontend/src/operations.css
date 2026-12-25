@@ -1,0 +1,139 @@
+.operations .heading {
+  margin-bottom: 10px;
+}
+.operations p {
+  color: var(--muted);
+  line-height: 1.6;
+  font-size: 13px;
+}
+.operations section {
+  margin: 0;
+  padding: 20px;
+  min-width: 0;
+}
+.operations h2 {
+  font-size: 17px;
+  margin: 0 0 18px;
+}
+.operations {
+  padding-bottom: 42px;
+}
+.kpis,
+.opGrid {
+  display: grid;
+  gap: 16px;
+  margin: 20px 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.kpis {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  color: var(--muted);
+  font-size: 13px;
+}
+.kpis b {
+  display: block;
+  margin-top: 8px;
+  font-size: 26px;
+  color: #192e48;
+}
+.barRow,
+.timeRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  padding: 9px 0;
+}
+.barRow progress {
+  margin-left: auto;
+  width: 42%;
+  accent-color: var(--teal);
+}
+.barRow b {
+  min-width: 32px;
+  text-align: right;
+}
+.timeRow {
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+}
+.timeRow b {
+  white-space: nowrap;
+}
+.operations th,
+.operations td {
+  padding: 12px;
+}
+.history {
+  padding: 16px;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.history .value {
+  flex-wrap: wrap;
+}
+.history select,
+.history button {
+  padding: 8px;
+}
+.history ol {
+  list-style: none;
+  padding: 0;
+  margin: 18px 0 0 6px;
+}
+.history li {
+  position: relative;
+  border-left: 2px solid var(--line);
+  padding: 0 0 22px 16px;
+}
+.history li:before {
+  position: absolute;
+  left: -6px;
+  top: 3px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  content: "";
+  background: #8399b0;
+}
+.history li.human:before {
+  background: var(--teal);
+}
+.history li p {
+  margin: 9px 0;
+}
+.history summary {
+  font-weight: 600;
+  color: var(--teal);
+}
+.delta {
+  white-space: pre-wrap;
+  padding: 9px;
+  background: #f5f8fb;
+  margin: 6px 0;
+  line-height: 1.5;
+}
+.delta b {
+  display: block;
+}
+.split .panels {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.split .panels button {
+  padding: 11px 4px;
+}
+@media (max-width: 800px) {
+  .opGrid {
+    grid-template-columns: 1fr;
+  }
+  .kpis {
+    grid-template-columns: 1fr 1fr;
+  }
+  .operations section {
+    padding: 14px;
+  }
+  .barRow progress {
+    width: 30%;
+  }
+}

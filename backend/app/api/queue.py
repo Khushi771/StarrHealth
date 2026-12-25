@@ -1,5 +1,6 @@
 """Officer-facing queue, distinct from the stable polling and evaluation contracts."""
 
+import asyncio
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response
@@ -8,6 +9,7 @@ from app.api.audit import OfficerConnection
 from app.db import claims, queue
 from app.schemas.queue import Assignment, Filters, QueueQuery
 from app.services.documents import MAX_PAGES
+from app.services.review import preview
 
 
 def no_store(response: Response):
@@ -31,11 +33,19 @@ async def metrics(request: Request, query: Annotated[Filters, Query()]):
     return await queue.metrics(request.app.state.pool, query)
 
 
+@router.get("/metrics/officers")
+async def officers(request: Request):
+    """All recorded officer events, grouped by actor rather than current owner."""
+    return await queue.officer_activity(request.app.state.pool)
+
+
 @router.get("/{claim_id}/details")
 async def details(request: Request, claim_id: str):
     item = await queue.details(request.app.state.pool, claim_id)
     if item is None:
         raise HTTPException(404, "Unknown claim")
+    if report := await asyncio.to_thread(preview, item):
+        item["preview"] = report
     return item
 
 

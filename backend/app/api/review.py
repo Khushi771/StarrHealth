@@ -55,6 +55,8 @@ async def review(claim_id: str, action: ReviewAction, conn: OfficerConnection, r
         officer=officer,
         reviewed_at=datetime.now(UTC).isoformat(),
     )
+    if action.active_seconds is not None:
+        record["active_seconds"] = action.active_seconds
     if (
         isinstance(action, Approve)
         and result.get("policy_evidence", {}).get("requires_review")

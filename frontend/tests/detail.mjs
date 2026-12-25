@@ -37,7 +37,11 @@ try {
     /rotate\(90deg\)/,
   );
   await button("Reset view").click();
-  await page.getByText("100%").waitFor();
+  await page.getByText("100%", { exact: true }).waitFor();
+  const firstTab = page.locator(".panels button").first();
+  assert.match(await firstTab.innerText(), /^Adjudication/);
+  assert.equal(await firstTab.getAttribute("aria-pressed"), "true");
+  await button("Extracted fields").click();
   const diagnosis = page
     .locator(".fact")
     .filter({ has: page.getByText("Diagnosis", { exact: true }) })

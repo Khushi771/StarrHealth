@@ -1,0 +1,172 @@
+dialog.confirmation,
+dialog.assignDialog {
+  width: min(438px, calc(100vw - 32px));
+  max-height: calc(100dvh - 36px);
+  padding: 26px;
+  color: #192e48;
+  background: white;
+  border: 1px solid #dae5ec;
+  border-radius: 18px;
+  box-shadow: 0 20px 70px #071e3940;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+dialog.confirmation::backdrop,
+dialog.assignDialog::backdrop {
+  background: #10294270;
+  backdrop-filter: blur(3px);
+}
+.dialogTop,
+.dialogButtons,
+.decisionSummary > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.dialogIcon {
+  display: grid;
+  place-items: center;
+  background: #ddf5ef;
+  color: var(--teal);
+  height: 46px;
+  width: 46px;
+  border-radius: 14px;
+}
+.dialogTop .dismiss {
+  align-self: flex-start;
+  border: none;
+  color: var(--muted);
+  padding: 7px;
+}
+.dialogTop .dismiss:hover {
+  background: #eff4f6;
+}
+dialog.confirmation h2,
+dialog.assignDialog h2 {
+  margin: 18px 0 6px;
+  font-size: 21px;
+  letter-spacing: -0.55px;
+}
+dialog.confirmation p,
+dialog.assignDialog p {
+  color: #566b80;
+  line-height: 1.55;
+  margin: 0 0 18px;
+}
+.decisionSummary {
+  background: #f5f9fb;
+  border: 1px solid #e3ebf0;
+  padding: 4px 16px;
+  border-radius: 12px;
+}
+.decisionSummary > div {
+  padding: 11px 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.decisionSummary > div + div {
+  border-top: 1px solid #e1eaf0;
+}
+.decisionSummary b {
+  text-align: right;
+  color: #192e48;
+  max-width: 60%;
+}
+.decisionSummary > div:last-child b {
+  color: var(--teal);
+  font-size: 18px;
+}
+.dialogButtons {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  margin-top: 24px;
+}
+.dialogButtons button,
+.assignDialog button {
+  min-height: 41px;
+}
+.dialogButtons .refresh,
+.assignDialog .refresh {
+  padding-inline: 18px;
+}
+.assignmentNotice {
+  border: 1px solid #bce5d9;
+  border-radius: 10px;
+  color: #006d5c;
+  margin: 14px 0;
+}
+.assignmentNotice span {
+  flex: 1;
+  min-width: 130px;
+  overflow-wrap: anywhere;
+}
+.assignmentNotice.info {
+  color: #315384;
+  background: #eff6ff;
+  border-color: #cadcf4;
+}
+.assignmentNotice button {
+  background: transparent;
+  border: 0;
+  font-size: 13px;
+}
+body [role="alert"],
+.actions p[role="alert"],
+dialog.assignDialog p[role="alert"] {
+  color: #942c3b;
+  background: #fff4f3;
+  border: 1px solid #f2d2d0;
+  border-radius: 10px;
+  padding: 13px 15px;
+  display: flex;
+  flex-flow: row wrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  font-size: 13px;
+  line-height: 1.5;
+  margin: 12px 0;
+}
+[role="alert"]::before {
+  content: "!";
+  background: #fbdcd9;
+  font-weight: 700;
+  border-radius: 50%;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+}
+[role="alert"] button {
+  padding: 6px 12px;
+  font-size: 13px;
+}
+@media (max-width: 480px) {
+  dialog.confirmation,
+  dialog.assignDialog {
+    padding: 19px;
+  }
+  .dialogButtons,
+  .assignDialog form > div {
+    gap: 8px;
+  }
+  .dialogButtons button,
+  .assignDialog form > div button {
+    font-size: 13px;
+    padding-inline: 10px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  dialog.confirmation[open],
+  dialog.assignDialog[open],
+  .assignmentNotice {
+    animation: noticeIn 0.16s ease-out;
+  }
+  @keyframes noticeIn {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+  }
+}

@@ -1,0 +1,255 @@
+/* Keep the platform's form behavior, including type-ahead and keyboard selection. */
+:root {
+  --control-focus: 0 0 0 3px #00867d21;
+  --control-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='m4 6 4 4 4-4' fill='none' stroke='%23536c81' stroke-width='1.7' stroke-linejoin='round' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+body select,
+.tools .search,
+.tools .filterToggle,
+.tools.extra > input,
+.unassignedChoice {
+  border: 1px solid #d5e0e8;
+  border-radius: 10px;
+  background-color: white;
+  box-shadow: 0 1px 2px #192e4808;
+  color: #304760;
+  min-height: 40px;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s,
+    background-color 0.15s;
+}
+body select,
+.controls select,
+.history select {
+  appearance: none;
+  background-image: var(--control-arrow);
+  background-position: right 11px center;
+  background-repeat: no-repeat;
+  padding: 9px 36px 9px 13px;
+  max-width: 100%;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  font-weight: 500;
+}
+.controls select {
+  background-color: #f3f7fa;
+  color: #28445d;
+  border: 1px solid #e2eaf0;
+  min-height: 34px;
+  padding-block: 6px;
+}
+.actions select {
+  width: 100%;
+  font-weight: 500;
+}
+body select:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+body select:enabled:hover,
+.search:hover,
+.tools.extra > input:hover,
+.unassignedChoice:hover {
+  border-color: #6aadac;
+}
+body select:focus-visible,
+.tools .search:focus-within,
+.tools.extra > input:focus-visible,
+.unassignedChoice:focus-within {
+  outline: none;
+  border-color: var(--teal);
+  box-shadow: var(--control-focus);
+}
+.tools select:has(option:checked:not([value=""])),
+.unassignedChoice:has(:checked),
+.tools .filterToggle:has(span) {
+  color: #006c65;
+  border-color: #81c7c0;
+  background-color: #edf9f7;
+}
+.tools .search {
+  color: #6e8192;
+  max-width: none;
+}
+.tools .search input {
+  background: transparent;
+}
+.tools .search input::placeholder,
+.tools.extra > input::placeholder {
+  color: #687b90;
+}
+.tools .filterToggle span {
+  background: var(--teal);
+  color: white;
+  border-radius: 12px;
+  font-size: 11px;
+  padding: 2px 6px;
+}
+.tools .clear {
+  background: transparent;
+  gap: 4px;
+  padding: 6px 0;
+}
+.tools.extra {
+  background: #f6f9fb;
+  padding: 14px 20px;
+  border-top: 1px solid #e6edf2;
+}
+.unassignedChoice {
+  padding: 8px 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+body input[type="checkbox"] {
+  appearance: none;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  margin: 0;
+  width: 17px;
+  height: 17px;
+  border-radius: 5px;
+  cursor: pointer;
+  background: white;
+  border: 1.5px solid #a8bacb;
+  flex: none;
+}
+body input[type="checkbox"]:checked {
+  background: var(--teal);
+  border-color: var(--teal);
+}
+body input[type="checkbox"]:checked::after {
+  content: "";
+  width: 4px;
+  height: 8px;
+  border: solid white;
+  border-width: 0 2px 2px 0;
+  transform: translateY(-1px) rotate(45deg);
+}
+.appliedFilters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 20px 15px;
+}
+.appliedFilters button {
+  color: #006c65;
+  border: 1px solid #c2e7e2;
+  background: #eefaf8;
+  border-radius: 18px;
+  font-size: 12px;
+  padding: 6px 11px;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.appliedFilters svg {
+  flex: none;
+}
+@supports (appearance: base-select) {
+  select,
+  select::picker(select) {
+    appearance: base-select;
+  }
+  body select,
+  .controls select,
+  .history select {
+    appearance: base-select;
+    background-image: none;
+    padding-right: 12px;
+    align-items: center;
+    gap: 12px;
+  }
+  select::picker-icon {
+    content: "";
+    background: var(--control-arrow) center no-repeat;
+    width: 16px;
+    height: 16px;
+    flex: none;
+    transition: transform 0.16s;
+  }
+  select:open::picker-icon {
+    transform: rotate(180deg);
+  }
+  body select:open {
+    border-color: var(--teal);
+    box-shadow: var(--control-focus);
+  }
+  select::picker(select) {
+    background: white;
+    color: #213b54;
+    border: 1px solid #dbe5ec;
+    border-radius: 13px;
+    padding: 5px;
+    box-shadow:
+      0 12px 32px #15354e1c,
+      0 2px 6px #15354e0d;
+    margin-block: 5px;
+    min-width: anchor-size(width);
+    max-width: min(440px, 94vw);
+    max-height: min(360px, 48dvh);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  select option {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    min-height: 38px;
+    padding: 9px 11px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 450;
+    line-height: 1.4;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: left;
+    cursor: pointer;
+  }
+  select option::checkmark {
+    order: 1;
+    color: var(--teal);
+    font-weight: 700;
+    margin: 0;
+  }
+  select option:checked {
+    background: #e4f6f3;
+    color: #006e66;
+    font-weight: 600;
+  }
+  select option:enabled:hover {
+    background: #f0f5f9;
+    color: #20425f;
+  }
+  select option:focus-visible {
+    outline: 2px solid #329f97;
+    outline-offset: -2px;
+  }
+  select option:disabled {
+    color: #8999a8;
+    cursor: default;
+  }
+}
+@media (max-width: 640px) {
+  .tools.extra,
+  .appliedFilters {
+    padding: 12px;
+  }
+  .tools.extra > input,
+  .unassignedChoice {
+    flex: 1 1 145px;
+  }
+  .tools select,
+  .tools .filterToggle {
+    font-size: 13px;
+  }
+}
+@media (forced-colors: active) {
+  body input[type="checkbox"],
+  body select {
+    appearance: auto;
+    background-image: none;
+  }
+}

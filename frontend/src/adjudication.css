@@ -1,0 +1,111 @@
+.panels {
+  display: flex;
+  background: #f7f9fc;
+}
+.panels button {
+  flex: 1;
+  border: none;
+  border-radius: 0;
+  border-bottom: 3px solid transparent;
+  background: transparent;
+  padding: 16px 6px;
+  color: var(--muted);
+}
+.panels button[aria-pressed="true"] {
+  color: var(--teal);
+  background: white;
+  border-color: var(--teal);
+}
+.panels span {
+  background: #ffe3df;
+  color: #ad293e;
+  border-radius: 12px;
+  padding: 2px 7px;
+}
+.pricing {
+  line-height: 1.5;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.pricing .value {
+  margin: 6px 0;
+}
+.pricing .value b:last-child {
+  white-space: nowrap;
+  margin: 0;
+}
+.totals .badge {
+  background: #e7eefb;
+  color: #305693;
+}
+.totals small {
+  margin-bottom: 14px;
+}
+.payable {
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  font-size: 16px;
+  font-weight: 650;
+  color: var(--teal);
+}
+.notice,
+.alerts {
+  padding: 14px 20px;
+}
+.notice {
+  color: #74470b;
+  background: #fff5dd;
+}
+.alerts {
+  background: #fff3f2;
+  color: #962740;
+}
+.signal,
+.finding {
+  margin-top: 12px;
+}
+.signal button {
+  margin-top: 6px;
+  text-align: left;
+  font-size: 12px;
+  padding: 6px;
+}
+.signal p {
+  margin: 5px 0;
+}
+.pricing summary {
+  font-size: 13px;
+  color: var(--teal);
+  font-weight: 550;
+}
+.charge summary {
+  margin: 0;
+  color: #192e48;
+  list-style: none;
+}
+.charge summary:before {
+  content: "＋";
+  float: left;
+  margin-right: 6px;
+  color: var(--teal);
+}
+.charge[open] summary:before {
+  content: "−";
+}
+.charge[open] {
+  background: #f6fbfb;
+}
+.charge .source {
+  margin: 12px 0;
+}
+.pricing blockquote {
+  background: #eef4f8;
+  border-left: 3px solid #7a9db4;
+  margin: 10px 0 0;
+  padding: 10px 14px;
+  font-size: 12px;
+}
+.pricing blockquote b {
+  display: block;
+  margin-bottom: 5px;
+}

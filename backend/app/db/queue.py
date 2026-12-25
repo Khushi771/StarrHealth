@@ -168,3 +168,18 @@ async def assign(pool, claim_id, choice):
         choice.owner,
         choice.expected_owner,
     )
+
+
+async def officer_activity(pool):
+    rows = await pool.fetch("""
+        SELECT actor_id, count(*) AS actions, count(DISTINCT claim_id) AS claims,
+               count(*) FILTER (WHERE event_type='approve') AS accepted,
+               count(*) FILTER (WHERE event_type='override') AS overrides,
+               count(*) FILTER (WHERE event_type='correct') AS corrections,
+               count(*) FILTER (WHERE event_type='request_evidence') AS requests,
+               count(after_state->>'active_seconds') AS timed,
+               sum((after_state->>'active_seconds')::int) AS active_seconds
+        FROM claim_events WHERE actor_type='officer'
+        GROUP BY actor_id ORDER BY actions DESC, actor_id
+    """)
+    return [dict(row) for row in rows]

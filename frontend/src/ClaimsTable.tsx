@@ -1,6 +1,7 @@
 import { Fragment, useState } from "react";
 import {
   ChevronRight,
+  ChevronDown,
   Flag,
   ArrowDown,
   ArrowUp,
@@ -22,24 +23,30 @@ function age(date: string) {
 }
 function Summary({ claim: c }: { claim: Claim }) {
   const fields = {
-    Owner: c.owner ?? "Unassigned",
-    Type: c.claim_type ? label(c.claim_type) : "Unknown",
-    Network:
-      c.network == null
-        ? "Unknown"
-        : c.network
-          ? "In network"
-          : "Out of network",
+    ...(c.claim_type === "inpatient" || c.claim_type === "daycare"
+      ? { Type: label(c.claim_type) }
+      : {}),
+    ...(c.network != null
+      ? { Network: c.network ? "In network" : "Out of network" }
+      : {}),
     Admission: c.admission_date,
     Pages: c.page_count,
     Processing: label(c.status),
-    "Provisional payable": money(c.payable_amount),
-    "Final payable": money(c.final_payable_amount),
+    ...(c.payable_amount != null
+      ? { "Provisional payable": money(c.payable_amount) }
+      : {}),
+    ...(c.final_payable_amount != null
+      ? { "Final payable": money(c.final_payable_amount) }
+      : {}),
     "Fraud signals": c.fraud_flags.map(label).join(", ") || "None recorded",
     ...(c.error ? { Error: c.error } : {}),
   };
   return (
     <dl>
+      <div>
+        <dt>Owner</dt>
+        <dd>{c.owner ?? "Unassigned"}</dd>
+      </div>
       {Object.entries(fields).map(([key, value]) => (
         <div key={key}>
           <dt>{key}</dt>
@@ -70,8 +77,9 @@ export function ClaimsTable({
           key !== sort ? "none" : order === "asc" ? "ascending" : "descending"
         }
       >
-        <button onClick={() => onSort(key)}>
-          {title}
+        <button aria-label={title} onClick={() => onSort(key)}>
+          <span>{title}</span>
+          <span className="shortSort">{title.split(/[ /]/)[0]}</span>
           <Icon size={14} />
         </button>
       </th>
@@ -79,7 +87,7 @@ export function ClaimsTable({
   }
   return (
     <div className="scroll">
-      <table>
+      <table className="claimTable">
         <thead>
           <tr>
             {heading("Claim ID", "claim_id")}
@@ -109,13 +117,29 @@ export function ClaimsTable({
                         toggle();
                       }}
                     >
+                      <ChevronDown size={14} aria-hidden="true" />
                       {id}
                     </button>
                     <small>{c.policy_number}</small>
                   </td>
                   <td>
-                    <b>{c.patient_name || "—"}</b>
-                    <small>{c.hospital_name || "—"}</small>
+                    <div className="patientCell">
+                      {c.patient_name && (
+                        <span className="monogram" aria-hidden="true">
+                          {c.patient_name
+                            .trim()
+                            .split(/\s+/)
+                            .slice(0, 2)
+                            .map((part) => part[0])
+                            .join("")
+                            .toUpperCase()}
+                        </span>
+                      )}
+                      <div>
+                        <b>{c.patient_name || "—"}</b>
+                        <small>{c.hospital_name || "—"}</small>
+                      </div>
+                    </div>
                   </td>
                   <td>{money(c.total_billed)}</td>
                   <td>

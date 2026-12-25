@@ -3,7 +3,7 @@
 import json
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, StrictBool
+from pydantic import BaseModel, Field, StrictBool
 
 from app.api.audit import OfficerConnection
 from app.schemas.claim import Extraction
@@ -18,19 +18,24 @@ router = APIRouter()
 
 class NetworkChoice(BaseModel):
     network: StrictBool
+    revision: int | None = Field(default=None, ge=0, strict=True)
 
 
 @router.patch("/api/claims/{claim_id}/network")
 async def confirm_network(claim_id: str, choice: NetworkChoice, conn: OfficerConnection):
     row = await conn.fetchrow(
         """
-        SELECT network,result FROM claim_jobs
+        SELECT network,result,revision,owner,current_setting('starr.officer_id',true) AS actor FROM claim_jobs
         WHERE claim_id=$1 AND status='ready' FOR UPDATE
     """,
         claim_id,
     )
     if not row:
         raise HTTPException(404, "Completed claim not found")
+    if choice.revision is not None and choice.revision != row["revision"]:
+        raise HTTPException(409, "Stale revision. Refresh details.")
+    if row["owner"] and row["owner"] != row["actor"]:
+        raise HTTPException(409, "Claim assigned to another officer")
     result = json.loads(row["result"])
     if result.get("review", {}).get("decision"):
         raise HTTPException(409, "This claim has a final decision")

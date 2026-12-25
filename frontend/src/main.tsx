@@ -1,13 +1,18 @@
+import { Operations } from "./Operations";
+import "./operations.css";
 import { useState, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import {
   Layers,
+  ChartNoAxesCombined,
+  Files,
   ClipboardList,
   Flag,
   Clock3,
   RefreshCw,
   Search,
   SlidersHorizontal,
+  X,
   ChevronLeft,
   ChevronRight,
   UserRound,
@@ -15,10 +20,13 @@ import {
 } from "lucide-react";
 import "@fontsource-variable/inter";
 import "./style.css";
+import "./notifications.css";
 import { ClaimDetail } from "./ClaimDetail";
 import { label } from "./format";
 import { ClaimsTable } from "./ClaimsTable";
 import { pageSize, useQueue } from "./queue";
+import "./filters.css";
+import "./workbench.css";
 
 const initial = {
   q: "",
@@ -46,6 +54,7 @@ const cards = [
   ["flagged", "Flagged claims", Flag, { flagged: "true" }],
 ] as const;
 function App() {
+  const [officer, setOfficer] = useState("");
   const [route, setRoute] = useState(location.hash);
   useEffect(() => {
     const navigate = () => {
@@ -72,6 +81,19 @@ function App() {
   const { page, metrics, busy, error, updated, refresh } = useQueue(
     params.toString(),
   );
+  const extraFilters = [
+    {
+      key: "claim_type",
+      text: filters.claim_type === "daycare" ? "Day-care" : "Inpatient",
+    },
+    {
+      key: "flagged",
+      text: filters.flagged === "true" ? "Flagged" : "No flags",
+    },
+    { key: "owner", text: "Officer · " + filters.owner.trim() },
+    { key: "unassigned", text: "Unassigned only" },
+  ] as const;
+  const applied = extraFilters.filter(({ key }) => filters[key].trim());
   const pages = Math.ceil((page?.total ?? 0) / pageSize);
   function change(values: Partial<typeof initial>) {
     setFilters({ ...filters, ...values });
@@ -87,7 +109,7 @@ function App() {
         <option value="">{title}</option>
         {options.map((opt) => (
           <option key={opt} value={opt}>
-            {label(opt)}
+            {opt === "daycare" ? "Day-care" : label(opt)}
           </option>
         ))}
       </select>
@@ -105,20 +127,53 @@ function App() {
             </svg>
             Starr<span>Health</span>
           </strong>
-          <div className="workspace">Officer workbench</div>
+          <nav aria-label="Workbench">
+            <a
+              href="#queue"
+              aria-current={route !== "#operations" ? "page" : undefined}
+            >
+              <Files size={17} />
+              Claims
+            </a>
+            <a
+              href="#operations"
+              aria-current={route === "#operations" ? "page" : undefined}
+            >
+              <ChartNoAxesCombined size={18} />
+              Operations
+            </a>
+          </nav>
           <div className="profile">
             <UserRound size={17} />
-            Claims officer
+            {officer ? "Officer " + officer : "Claims officer"}
           </div>
         </div>
       </header>
-      {id ? (
-        <ClaimDetail key={id} id={id} />
+      {route === "#operations" ? (
+        <Operations
+          metrics={metrics}
+          busy={busy}
+          refresh={refresh}
+          error={error}
+          updated={updated}
+        />
+      ) : id ? (
+        <ClaimDetail
+          officer={officer}
+          setOfficer={setOfficer}
+          refreshQueue={refresh}
+          key={id}
+          id={id}
+        />
       ) : (
         <main className="wrap">
           <div className="heading">
             <h1>Claims queue</h1>
-            <div className="sync" role="status">
+            <div
+              className="sync"
+              data-current={!!updated && !error}
+              role="status"
+            >
               {error
                 ? "Refresh failed"
                 : updated
@@ -144,7 +199,7 @@ function App() {
                   <span>{title}</span>
                   <b>{metrics?.[key] ?? "—"}</b>
                 </span>
-                <i className={key}>
+                <i className={key} aria-hidden="true">
                   <Icon size={21} />
                 </i>
               </button>
@@ -178,16 +233,38 @@ function App() {
                 "ready",
                 "failed",
               ])}
-              <button aria-expanded={more} onClick={() => setMore(!more)}>
+              <button
+                className="filterToggle"
+                aria-expanded={more}
+                onClick={() => setMore(!more)}
+              >
                 <SlidersHorizontal size={16} />
-                Filters
+                Filters{" "}
+                {applied.length > 0 && (
+                  <span aria-hidden="true">{applied.length}</span>
+                )}
               </button>
               {active.length > 0 && (
                 <button className="clear" onClick={() => change(initial)}>
+                  <X size={14} />
                   Clear all
                 </button>
               )}
             </div>
+            {!more && applied.length > 0 && (
+              <div className="appliedFilters" aria-label="Applied filters">
+                {applied.map(({ key, text }) => (
+                  <button
+                    key={key}
+                    aria-label={"Remove " + text}
+                    onClick={() => change({ [key]: "" })}
+                  >
+                    {text}
+                    <X size={13} />
+                  </button>
+                ))}
+              </div>
+            )}
             {more && (
               <div className="tools extra">
                 {select("claim_type", "All claim types", [
@@ -212,7 +289,7 @@ function App() {
                     change({ owner: e.target.value, unassigned: "" })
                   }
                 />
-                <label>
+                <label className="unassignedChoice">
                   <input
                     type="checkbox"
                     checked={!!filters.unassigned}

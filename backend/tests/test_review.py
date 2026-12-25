@@ -176,3 +176,58 @@ class ReviewTests(DatabaseTest):
             await self.send("override", decision="reject", payable_amount=0, reason="Test failure")
         self.assertEqual(await self.pool.fetchval("SELECT revision FROM claim_jobs"), 0)
         self.assertEqual(await self.pool.fetchval("SELECT count(*) FROM claim_revisions"), 0)
+
+    async def test_extraction_only_preview(self):
+        claim, policy = packet(plan="SENIOR")
+        result = dict(
+            extraction=claim.model_dump(mode="json"),
+            policy=policy.model_dump(mode="json"),
+            **reconcile(claim, policy),
+        )
+        await claims.enqueue(
+            self.pool,
+            "OLD",
+            "P",
+            True,
+            "legacy",
+            [png() for _ in claim.pages],
+            [{"page": p.page_number} for p in claim.pages],
+        )
+        await claims.complete(self.pool, await claims.acquire(self.pool), result)
+        data = (await self.http.get("OLD/details")).json()
+        self.assertEqual(data["preview"]["adjudication"]["decision"], "query")
+        self.assertIn("duplicate_bill", data["preview"]["adjudication"]["review"])
+        self.assertNotIn("adjudication", data["result"])
+        self.assertEqual(data["revision"], 0)
+        self.assertNotIn("preview", (await self.http.get("A/details")).json())
+
+    async def test_stale_network_revision(self):
+        response = await self.http.patch(
+            "A/network", json={"network": False, "revision": 3}, headers={"X-Officer-ID": "one"}
+        )
+        self.assertEqual(response.status_code, 409)
+        self.assertIn("Stale revision", response.text)
+
+    async def test_officer_activity(self):
+        self.assertEqual((await self.http.get("metrics/officers")).json(), [])
+        await self.send("request_evidence", reason="Verify ID", active_seconds=12)
+        await self.send("resolve_evidence", 1, reason="Verified")
+        await self.send("approve", 2, officer="two", active_seconds=0)
+        rows = (await self.http.get("metrics/officers")).json()
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(
+            rows[0],
+            dict(
+                actor_id="one",
+                claims=1,
+                actions=2,
+                accepted=0,
+                overrides=0,
+                corrections=0,
+                requests=1,
+                timed=1,
+                active_seconds=12,
+            ),
+        )
+        self.assertEqual(rows[1]["accepted"], 1)
+        self.assertEqual(rows[1]["active_seconds"], 0)

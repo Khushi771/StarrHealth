@@ -24,3 +24,7 @@ DECISION_STATUSES = {
     "PARTIAL": {"PARTIAL", "PARTIALLY_APPROVED"},
     "REJECT": {"REJECT", "REJECTED"},
 }
+
+# SubmitClaimDecision acknowledges storage. GetClaimStatus reports lifecycle.
+RECORDED = "RECORDED"
+DECIDED = "DECIDED"

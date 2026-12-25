@@ -12,6 +12,7 @@ export type Claim = {
   admission_date: string | null;
   total_billed: number | null;
   payable_amount: number | null;
+  final_decision: string | null;
   final_payable_amount: number | null;
   claim_type: string | null;
   network: boolean | null;
@@ -19,7 +20,13 @@ export type Claim = {
   page_count: number;
   error: string | null;
 };
-type Metrics = Record<
+export type Metrics = Record<
+  | "ready"
+  | "failed"
+  | "approved"
+  | "overridden"
+  | "evidence_requested"
+  | "timed_ready"
   | "total"
   | "needs_review"
   | "awaiting_approval"
@@ -27,11 +34,22 @@ type Metrics = Record<
   | "queued"
   | "processing",
   number
->;
+> &
+  Record<
+    | "override_rate"
+    | "mean_final_turnaround_seconds"
+    | "mean_queue_seconds"
+    | "mean_processing_seconds"
+    | "mean_turnaround_seconds"
+    | "median_turnaround_seconds"
+    | "p95_turnaround_seconds"
+    | "oldest_queued_seconds",
+    number | null
+  >;
 type Page = { items: Claim[]; total: number; page: number };
 export const pageSize = 10;
 const endpoint = "/api/claims";
-async function read<T>(path: string, signal: AbortSignal): Promise<T> {
+export async function read<T>(path: string, signal: AbortSignal): Promise<T> {
   const response = await fetch(endpoint + path, { signal, cache: "no-store" });
   if (!response.ok) throw new Error("Queue unavailable");
   return response.json();

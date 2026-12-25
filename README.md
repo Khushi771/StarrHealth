@@ -558,7 +558,7 @@ the first attempt. Retries reuse it. Once a receipt is stored, all checks are
 read-only. A pre-existing record blocks submission.
 
 A reconciled result checks amount and reference against the receipt and
-accepts a matching decision status. If both responses report the same generic
+accepts a matching decision status. The sandbox also returns `RECORDED` followed by `DECIDED`. This pair requires a matching saved reference and amount. The status lookup does not return the decision code. If both responses report the same generic
 success status, the core has not independently confirmed the decision code.
 After a lost receipt, a matching explicit decision and amount can recover the
 reference. GetClaimStatus cannot prove which request created that record.
@@ -575,8 +575,8 @@ unauthenticated pilot. Fonts and icons are bundled locally.
 
 Summary cards show queue-wide totals. Selecting one replaces the current
 filters. Search matches claim ID, policy number, patient or hospital.
-Select a claim ID to expand its summary. On narrow screens scroll the table
-horizontally. The queue refreshes every two seconds during active processing
+Select a claim ID to expand its summary. On narrow screens each row keeps the
+billed amount, review status and Open link visible. The queue refreshes every two seconds during active processing
 and every 30 seconds when idle.
 
 Run `npm run build` for type checking and production assets. With the dev
@@ -597,3 +597,71 @@ Use the page selector for the full packet, including duplicates. Zoom,
 rotation and reset affect only the preview. Changing pages resets the view.
 Return via **Claims queue** to preserve filters and pagination in the same
 session. The detail browser test uses the synthetic CLM029 packet.
+
+### Day 4 · Adjudication view
+
+Open a claim and select **Adjudication**. Compare the printed bill, item
+total, deductions, provisional payable and any final officer decision.
+Expand an item to open its bill page and read the applied rules and matching
+policy clauses. Check the separate M7 amendment for newer admissions.
+Fraud signals indicate checks for the officer. A query remains unresolved
+even when the rules engine supplies a provisional amount.
+
+For older ready claims with page extraction and no adjudication or review,
+GET details can return a separate `preview`. This uses local deterministic
+rules, the admission date, stored policy data and pinned policy wording.
+It never runs the LLM, creates a revision, changes queue totals or submits
+to SOAP. A preview cannot be approved as a stored recommendation. Incomplete
+packets may have no preview. A missing or mismatched wording version leaves
+the policy text unavailable.
+
+The browser tests use day2-CLM001, a flagged claim and a simulated officer
+decision with mismatched policy evidence. Run `npm test` from frontend with
+the local services running.
+
+### Day 4 · Officer actions
+
+Open **Officer actions** on a ready claim. Enter the pilot officer ID.
+The ID is self-reported and shared in memory with the queue until page reload. Open an unassigned claim and choose **Assign to me** beside **Officer actions** to confirm your ID. The queue refreshes if another officer claimed it first. Use synthetic data only.
+
+- For older packets, choose **Recalculate and save** to create a saved
+  recommendation. Inspect the updated adjudication before finalizing.
+- **Correct extraction** saves one page field, bill item field or quoted
+  eligibility observation per revision. Select the original document for
+  a duplicate page. The API recalculates dependent amounts.
+- **Request evidence** records an internal request without sending a message.
+  Record the resolution when evidence arrives. For an unresolved 2027
+  hospital network, confirm the status and check the revised co-pay.
+- Accepting a recommendation locks the displayed decision, including a
+  partial payment or rejection. Overrides require a decision and reason.
+  Stale revisions require reloading the claim before retrying.
+- Only the final reviewing officer can authorize **Submit to core**.
+  The separate confirmation queues a real SOAP write to the configured
+  endpoint. **Recheck status only** performs read-only reconciliation.
+
+The browser test intercepts officer writes, including submission. Backend
+integration tests exercise persistence with isolated test claims.
+
+### Day 4 · Audit trail and operational metrics
+
+Open **Operations** from the header for all-time, queue-wide figures.
+Queue filters do not change this dashboard. Recommendation turnaround
+runs from intake to processing completion. Final turnaround ends at the
+officer decision and excludes SOAP settlement. Override rate divides
+overrides by finalized claims. Missing measurements appear as a dash.
+
+`GET /api/claims/metrics/officers` groups audit events by self-reported
+officer ID. Claims are distinct within each group. Actions include all
+officer events, including assignments and submission authorizations.
+Timed actions are the subset of saved reviews with browser timing data.
+Active time is their sum, estimated from focused claim viewing in the
+current revision. Counting pauses after 60 seconds without interaction.
+Unsaved sessions, network confirmations, SOAP actions and older records
+do not contribute. Treat timing as a pilot estimate.
+
+In claim details, **Audit trail** loads events in chronological order with
+UTC timestamps. Filter the loaded history by actor type or load another
+page. Expand event details to see recorded state and evidence references.
+**Compare corrected values** reads the two saved revisions on demand.
+It displays only changed fields. The revision API returns sensitive claim
+data, so keep this unauthenticated pilot local and synthetic.
