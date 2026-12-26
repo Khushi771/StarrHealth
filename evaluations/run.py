@@ -78,10 +78,13 @@ def main():
         "gold_sha256": hashlib.sha256(labels).hexdigest(),
         "mode": "live" if args.endpoint else "cached_extraction",
     }
+    failures = {}
     costs = {}
     if args.endpoint:
         manifest.update(inputs_sha256=digest(args.inputs), rules_version=args.rules_version)
-        predictions, seconds = run_live(args.endpoint, index, json.loads(args.inputs.read_text()))
+        predictions, seconds, failures = run_live(
+            args.endpoint, index, json.loads(args.inputs.read_text())
+        )
     else:
         predictions, seconds, costs, hashes = replay(index)
         manifest.update(
@@ -103,6 +106,8 @@ def main():
     for case in report["cases"]:
         key = case["claim_id"]
         case.update(seconds=seconds.get(key), estimated_usd=costs.get(key))
+        if key in failures:
+            case["failure"] = failures[key]
         if key in costs and args.inr_per_usd:
             case["estimated_inr"] = costs[key] * float(args.inr_per_usd)
 

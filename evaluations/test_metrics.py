@@ -2,7 +2,7 @@ import unittest
 
 import httpx
 
-from evaluations.hook import poll
+from evaluations.hook import poll, validate_result
 from evaluations.metrics import evaluate, latency
 
 FIELDS = dict(
@@ -52,12 +52,14 @@ class MetricTests(unittest.TestCase):
 
 class HookTests(unittest.TestCase):
     def test_poll(self):
-        result = dict(fields=FIELDS, decision="query", payable_amount=70, fraud_flags=[])
+        result = dict(
+            fields=FIELDS, decision="query", payable_amount=70, claim_type="daycare", fraud_flags=[]
+        )
         replies = iter(
             [
                 {"status_url": "/status/A"},
-                {"status": "queued"},
-                {"status": "processing"},
+                {"status": "queued", "result": None},
+                {"status": "processing", "result": None},
                 {"status": "ready", "result": result},
             ]
         )
@@ -69,6 +71,41 @@ class HookTests(unittest.TestCase):
             base_url="https://example.org", transport=httpx.MockTransport(handler)
         ) as client:
             self.assertEqual(poll(client, {}, interval=0), result)
+
+    def test_invalid_results(self):
+        valid = dict(
+            fields=FIELDS,
+            decision="partial",
+            payable_amount=70,
+            claim_type="inpatient",
+            fraud_flags=[],
+        )
+        for change in (
+            {"claim_type": "unknown"},
+            {"decision": "approved"},
+            {"payable_amount": True},
+            {"payable_amount": float("nan")},
+            {"payable_amount": -1},
+            {"fraud_flags": "duplicate_bill"},
+            {"fields": dict(FIELDS, total_billed="100")},
+            {"fields": {}},
+            {"extra": 1},
+        ):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                validate_result(dict(valid, **change))
+        del valid["claim_type"]
+        with self.assertRaises(ValueError):
+            validate_result(valid)
+
+    def test_terminal_and_malformed_status(self):
+        for status in ("failed", "unknown", "processing"):
+            replies = iter([{"status_url": "/status/A"}, {"status": status, "result": {}}])
+            transport = httpx.MockTransport(
+                lambda request, replies=replies: httpx.Response(200, json=next(replies))
+            )
+            with httpx.Client(base_url="https://example.org", transport=transport) as client:
+                with self.assertRaises(ValueError):
+                    poll(client, {}, interval=0)
 
     def test_reject_foreign_status_url(self):
         def handler(request):

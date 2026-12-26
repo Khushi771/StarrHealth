@@ -63,6 +63,55 @@ class IntegrationTests(DatabaseTest):
             409,
         )
 
+    async def test_legacy_preview_is_read_only(self):
+        job = dict(
+            status="ready",
+            network=False,
+            pages=[{}, {}],
+            result=dict(
+                extraction=self.claim.model_dump(mode="json"),
+                policy=self.policy.model_dump(mode="json"),
+                fraud_flags=["duplicate_bill"],
+            ),
+        )
+        with patch("app.api.evaluation.get_status", return_value=job):
+            response = await self.http.get("/api/eval/claims/legacy")
+        result = response.json()["result"]
+        self.assertEqual(result["payable_amount"], 35000)
+        self.assertEqual(result["decision"], "query")
+        self.assertEqual(result["fraud_flags"], ["duplicate_bill"])
+        self.assertNotIn("adjudication", job["result"])
+        job["result"].update(review={"action": "request_evidence"}, fraud_flags=[])
+        with patch("app.api.evaluation.get_status", return_value=job):
+            pending = await self.http.get("/api/eval/claims/legacy")
+        self.assertEqual(pending.json()["result"]["decision"], "query")
+        self.assertNotIn("adjudication", job["result"])
+        self.client.lookup.assert_not_called()
+        self.extract.assert_not_called()
+
+    async def test_sequential_duplicate_and_retries(self):
+        body = dict(
+            claim_id="A",
+            policy_number="P",
+            network=True,
+            files=["https://example.org/1", "https://example.org/2"],
+        )
+        endpoint = "/api/eval/claims"
+        with patch("app.api.evaluation.download", return_value=("scan.png", png())):
+            for key, flags, decision in (("A", [], "partial"), ("B", ["duplicate_bill"], "query")):
+                body["claim_id"] = key
+                url = (await self.http.post(endpoint, json=body)).json()["status_url"]
+                await self.run_job()
+                result = (await self.http.get(url)).json()["result"]
+                self.assertEqual(result["fraud_flags"], flags)
+                self.assertEqual(result["decision"], decision)
+                self.assertEqual(result["payable_amount"], 40000)
+                self.assertEqual((await self.http.post(endpoint, json=body)).status_code, 202)
+                self.assertIsNone(await claims.acquire(self.pool))
+                changed = dict(body, network=False)
+                self.assertEqual((await self.http.post(endpoint, json=changed)).status_code, 409)
+        self.assertEqual(self.extract.await_count, 2)
+
     async def test_officer_reprice(self):
         await claims.enqueue(self.pool, "A", "P", None, "hash", [png(), png()], [])
         await self.run_job()

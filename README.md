@@ -135,7 +135,43 @@ This offline run uses no API credits. It writes a timestamped report under ignor
 
 Names and diagnoses use case-insensitive word tokens. Dates use exact ISO strings and rupees use decimal equality. For the five populated gold fields, an incorrect prediction adds one false positive and one false negative. A missing prediction adds one false negative. Macro F1 averages the five F1 scores. Failed cases stay in the denominator. Reports list field names and claim IDs without raw field values.
 
-### Live mode once the evaluation hook is deployed
+### Day 5 · Evaluation hook replay
+
+Start the Compose database and build the worker first. Use the original claims
+ZIP and the saved Day 2 JSON files. These commands use a temporary PostgreSQL
+schema and keep raw results in the ignored data directory.
+
+```sh
+docker compose run --rm --no-deps -T -e TEST_POSTGRES=1 -v "$PWD/data:/fixtures:ro" worker python - < evaluations/replay_hook.py > data/evaluations/hook.jsonl
+.venv/bin/python -m evaluations.score_hook data/evaluations/hook.jsonl
+```
+
+The replay submits one packet at a time through FastAPI, substitutes ZIP bytes
+for remote downloads, renders the original pages, checks page deduplication,
+and uses cached SOAP and extraction responses. It disables clause model calls.
+It checks queued, processing and ready states around the actual database queue
+and worker, then scores the responses against the gold set. The index lacks
+network status, so this replay uses in-network for all 60 pre-2027 admissions.
+Separate API tests exercise both network values, day-care, repeated IDs,
+changed inputs and duplicate bills.
+
+On 26 December 2026 all 60 responses matched the contract. Seven claims had
+flags (two duplicate bills, two total mismatches, two name/age mismatches,
+one impossible date). These counts do not measure fraud accuracy.
+
+| Gold metric | Result |
+|---|---|
+| Macro field F1 | 98% |
+| All five fields correct | 18/20 |
+| Decision accuracy | 14/20 |
+| Exact payable | 14/20 |
+| Mean / maximum absolute error | ₹0.107 / ₹0.56 |
+
+The two field mismatches were CLM008 (billed total) and CLM016 (discharge
+date). Six reduced payments labelled approve in the gold set remain partial
+under the brief. See `data/evaluations/hook-score.json` for per-case errors.
+
+### Live evaluation hook
 
 Prepare a private JSON object keyed by claim ID. Each value must contain a boolean `network` and a `files` array of accessible URLs in index order. Provide all 20 entries and record the network assumption because the supplied index omits it. Use an isolated test deployment with the evaluation hook enabled and an empty run namespace. Live submissions may trigger paid extraction.
 
@@ -143,7 +179,11 @@ Prepare a private JSON object keyed by claim ID. Each value must contain a boole
 .venv/bin/python -m evaluations.run --endpoint http://127.0.0.1:8000 --inputs data/inputs.json --rules-version v1
 ```
 
-The runner submits packets sequentially and polls the returned URLs. The declared rules version is report metadata. Configure that version on the server. Decision accuracy covers all 20 cases. Payable MAE and worst error use valid amounts including queries, with coverage and exact matches reported separately. Failed claims produce a nonzero exit after saving the report. The hook provides end-to-end timing only. Internal stage timing and costs require worker telemetry. Fraud scores need independent flag labels.
+The runner submits packets sequentially and polls same-origin status URLs.
+It validates response keys, status transitions to a terminal result, claim type,
+decision, numeric amounts, extracted field types and fraud flag structure.
+The 660-second polling budget accommodates three 180-second worker attempts,
+download time and retry delays. Reports record failure categories per claim. The declared rules version is report metadata. Configure that version on the server. Decision accuracy covers all 20 cases. Payable MAE and worst error use valid amounts including queries, with coverage and exact matches reported separately. Failed claims produce a nonzero exit after saving the report. The hook provides end-to-end timing only. Internal stage timing and costs require worker telemetry. Fraud scores need independent flag labels.
 
 ## Day 1, feature 6 — Process a synthetic claim
 

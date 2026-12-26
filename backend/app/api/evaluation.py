@@ -14,6 +14,7 @@ from app.api.claims import ID_PATTERN, queue
 from app.core.gemini_constants import FIELDS
 from app.db.claims import get_status
 from app.services.documents import MAX_BYTES, MAX_PAGES
+from app.services.review import preview
 
 router = APIRouter(prefix="/api/eval/claims")
 
@@ -85,8 +86,12 @@ async def status(claim_id: str, request: Request, response: Response):
     if job["status"] != "ready":
         return {"status": job["status"], "result": None}
     result = job["result"]
-    if not result.get("adjudication"):
-        return {"status": "failed", "result": None}
+    if not (result or {}).get("adjudication"):
+        # Extraction-only jobs predate stored rulings. Match the workbench without writing a revision.
+        item = dict(job, fraud_flags=(result or {}).get("fraud_flags", []))
+        result = await asyncio.to_thread(preview, item, include_pending=True)
+        if result is None:
+            return {"status": "failed", "result": None}
     ruling = result["adjudication"]
     fields = {name: result["reconciliation"]["fields"][name]["value"] for name in FIELDS}
     fields["total_billed"] = number(fields["total_billed"])

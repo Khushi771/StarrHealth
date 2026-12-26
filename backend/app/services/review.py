@@ -108,10 +108,14 @@ def price_with_citations(claim, policy, checks, network):
     return ruling, evidence
 
 
-def preview(item):
+def preview(item, *, include_pending=False):
     """Price older extraction-only packets without creating an officer revision."""
     result = item.get("result") or {}
-    if item["status"] != "ready" or result.get("adjudication") or result.get("review"):
+    review = result.get("review") or {}
+    pending = review.get("action") == "request_evidence" and not review.get("decision")
+    if review and not (include_pending and pending):
+        return None
+    if item["status"] != "ready" or result.get("adjudication"):
         return None
     try:
         claim = PageExtraction.model_validate(result.get("extraction")).consolidate(
@@ -120,6 +124,8 @@ def preview(item):
         policy = Policy.model_validate(result.get("policy"))
         checks = reconcile(claim, policy)
         checks["fraud_flags"] = sorted(set(checks["fraud_flags"]) | set(item["fraud_flags"]))
+        if pending:
+            checks["reconciliation"]["requires_review"] = True
         ruling, evidence = price_with_citations(claim, policy, checks, item["network"])
     except (ValueError, ArithmeticError):
         return None
