@@ -146,8 +146,8 @@ def adjudicate(packet, policy, checks, evidence=None, *, network=None):
     clinical = normalized(" ".join(fields[k]["value"] or "" for k in ("diagnosis", "procedure")))
     if daycare:
         evidence = m7.check_daycare(packet, clinical, evidence, review)
-    if current and "lithotripsy" in clinical:
-        clinical += " kidney stones"
+    if current:
+        clinical = m7.policy_terms(clinical)
     exclusion = eligibility(packet, policy, clinical, evidence, review, assumptions)
     factor = Decimal(1) if daycare else room_factor(packet, plan, policy.sum_insured, review)
     rows, paid = price_lines(packet, factor, exclusion, review)
@@ -173,14 +173,21 @@ def adjudicate(packet, policy, checks, evidence=None, *, network=None):
     copay_reason = "6.1 Co-payment"
     if current and network is False:
         copay_reason += " + M7 non-network (30% combined ceiling)"
-    paid = apply_limit(rows, paid, sum(paid) * (1 - rate), "copay", copay_reason)
     balance = evidence.remaining_cover
     if balance is None:
         assumptions.append("1.3 Full annual cover assumed. Verify before settlement.")
         balance = policy.sum_insured
-    paid = apply_limit(
-        rows, paid, min(sum(paid), balance, policy.sum_insured), "annual_limit", "1.3 Annual limit"
-    )
+    # Preserve the original order for admissions before the endorsement.
+    order = ("annual_limit", "copay") if current else ("copay", "annual_limit")
+    for field in order:
+        total = sum(paid)
+        if field == "annual_limit":
+            target = min(total, balance, policy.sum_insured)
+            reason = "1.3 Annual limit"
+        else:
+            target = total * (1 - rate)
+            reason = copay_reason
+        paid = apply_limit(rows, paid, target, field, reason)
     payable = money(sum(paid))
     for row, amount in zip(rows, paid, strict=True):
         row["payable"] = amount
@@ -215,4 +222,6 @@ def adjudicate(packet, policy, checks, evidence=None, *, network=None):
         review=list(dict.fromkeys(review)),
         lines=rows,
     )
+    if current:
+        result["deduction_order"] = ["excluded", "prorated", "sub_limit", *order]
     return jsonable_encoder(result, custom_encoder={Decimal: str})

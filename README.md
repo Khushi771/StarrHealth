@@ -283,8 +283,15 @@ decision is submitted to the core. Existing ready jobs remain unchanged.
 ## M7 · Admission-based rules from 1 January 2027
 
 The backend exposes claim type, network status, decision reason and provisional
-payment under `result.adjudication` on `GET /api/claims/{claim_id}`. The officer
-interface is deferred to frontend development.
+payment under `result.adjudication` on `GET /api/claims/{claim_id}`. The workbench shows
+the deduction order for the whole claim and each line. Saved rulings without
+order metadata retain the original display order.
+
+For admissions from 1 January 2027, apply the annual balance cap before the
+combined co-pay. For a Senior non-network claim with ₹50,000 eligible and
+₹30,000 remaining, the corrected result is ₹21,000 (previously ₹30,000).
+If no remaining balance is supplied, the estimate assumes the full sum
+insured and flags that assumption for verification before settlement.
 
 An explicit network flag wins. Otherwise set the optional environment variable
 `HOSPITAL_NETWORK_JSON='{"City Hospital":true,"Hill Clinic":false}'` to supply

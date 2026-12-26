@@ -12,11 +12,20 @@ EFFECTIVE = date(2027, 1, 1)
 VERSION = "starr-2027-01"
 NON_NETWORK = Decimal("0.15")
 MAX_COPAY = Decimal("0.30")
-DAYCARE = re.compile(r"\bday[\s-]+care\b", re.I)
+DAYCARE = re.compile(r"\bday[\s\u2010-\u2015-]+care\b", re.I)
 PROCEDURES = re.compile(
     r"\b(cataract|phacoemulsification|(?:ha?emo)?dialysis|chemotherapy|lithotripsy|"
     r"tonsillectomy|endoscop(?:y|ic)|colonoscopy|gastroscopy|bronchoscopy|cystoscopy)\b"
 )
+
+
+def policy_terms(clinical):
+    """Map covered procedures to the wording used by waiting periods and limits."""
+    if re.search(r"\bphacoemulsification\b", clinical):
+        clinical += " cataract"
+    if re.search(r"\blithotripsy\b", clinical):
+        clinical += " kidney stones"
+    return clinical
 
 
 def hospital_network(hospital):
@@ -40,7 +49,8 @@ def is_daycare(packet):
         page.document_type == "discharge"
         and not page.duplicate_of
         and any(
-            DAYCARE.search(value or "") for value in (page.stay_label, page.subtype, page.procedure)
+            DAYCARE.search(value or "")
+            for value in (page.stay_label, page.subtype, page.procedure, page.diagnosis)
         )
         for page in packet.pages
     )

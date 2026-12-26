@@ -34,6 +34,7 @@ type Ruling = {
   base_copay_rate?: Amount;
   assumptions?: string[];
   lines: Line[];
+  deduction_order?: typeof keys;
   wording_sha256?: string;
 };
 type PolicyEvidence = {
@@ -79,10 +80,16 @@ const percent = new Intl.NumberFormat("en-IN", {
 const rates = (value?: Amount) =>
   value == null ? "—" : percent.format(Number(value));
 const keys = Object.keys(deductions) as (keyof typeof deductions)[];
-function Breakdown({ lines }: { lines: Line[] }) {
+function Breakdown({
+  lines,
+  order = keys,
+}: {
+  lines: Line[];
+  order?: typeof keys;
+}) {
   return (
     <>
-      {keys.map((key) => {
+      {order.map((key) => {
         const paise = lines.reduce(
           (n, row) => n + Math.round(Number(row[key]) * 100),
           0,
@@ -264,7 +271,7 @@ export function Adjudication({
           <div className="value">
             Bill items<b>{money(report?.line_total ?? null)}</b>
           </div>
-          <Breakdown lines={a.lines} />
+          <Breakdown order={a.deduction_order} lines={a.lines} />
           <div className="value payable">
             Provisional payable<b>{money(a.payable_amount)}</b>
           </div>
@@ -323,7 +330,7 @@ export function Adjudication({
               <button className="source" onClick={() => select(line.page)}>
                 View bill page {line.page}
               </button>
-              <Breakdown lines={[line]} />
+              <Breakdown order={a.deduction_order} lines={[line]} />
               {line.reasons.map((reason) => (
                 <p key={reason}>{reason}</p>
               ))}

@@ -15,7 +15,9 @@ Eligibility checks cover duration, day care, the 30-day illness wait with
 accident exception, two calendar years for specified conditions and exclusions.
 Clause 5.1 exclusions precede room proration. Only room rent, nursing, doctor,
 surgeon, anaesthetist and OT lines receive the room factor. The cataract
-ceiling precedes co-pay and the annual balance cap. Each stage uses Decimal,
+ceiling precedes both final deductions. Before 1 January 2027, co-pay comes
+before the annual balance cap. From that admission date onward, apply the
+annual cap first and combined co-pay last. Each stage uses Decimal,
 half-up paise and largest-remainder allocation with ties in bill order.
 
 For each line, billed minus excluded, prorated, sub_limit, copay and

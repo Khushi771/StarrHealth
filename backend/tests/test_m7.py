@@ -8,6 +8,7 @@ from app.schemas.claim import PageExtraction
 from app.schemas.policy import Policy
 from app.services.reconciliation import reconcile
 from app.services.rules import m7
+from app.services.rules.eligibility import Evidence
 from app.services.rules.engine import adjudicate
 
 CUTOFF = date(2027, 1, 1)
@@ -133,6 +134,82 @@ class EndorsementTests(unittest.TestCase):
         claim.lines[0].description = "Gloves"
         result = adjudicate(claim, policy, reconcile(claim, policy), network=False)
         self.assertEqual(result["payable_amount"], "0.00")
+
+    def test_remaining_cover_and_copay_order(self):
+        for admission, network, expected in (
+            (CUTOFF - timedelta(days=1), False, "30000.00"),
+            (CUTOFF, True, "24000.00"),
+            (CUTOFF, False, "21000.00"),
+        ):
+            with self.subTest(admission=admission, network=network):
+                claim, policy = packet(plan="SENIOR", admission=admission, days=2)
+                ruling = adjudicate(
+                    claim,
+                    policy,
+                    reconcile(claim, policy),
+                    Evidence(remaining_cover=30000),
+                    network=network,
+                )
+                self.assertEqual(ruling["payable_amount"], expected)
+                row = ruling["lines"][0]
+                clauses = [reason.split()[0] for reason in row["reasons"]]
+                self.assertEqual(
+                    clauses[-2:], ["1.3", "6.1"] if admission >= CUTOFF else ["6.1", "1.3"]
+                )
+
+    def test_insured_cap_with_daycare_and_multiple_lines(self):
+        claim, policy = packet(plan="SENIOR", rent=True, treatment="Cataract surgery")
+        policy.sum_insured = Decimal("20000.01")
+        result = adjudicate(claim, policy, reconcile(claim, policy), network=False)
+        self.assertEqual(result["payable_amount"], "14000.01")
+        for key, expected in (
+            ("prorated", "0"),
+            ("sub_limit", "20000"),
+            ("annual_limit", "9999.99"),
+            ("copay", "6000"),
+            ("payable", "14000.01"),
+        ):
+            self.assertEqual(sum(Decimal(row[key]) for row in result["lines"]), Decimal(expected))
+        for row in result["lines"]:
+            self.assertEqual(
+                Decimal(row["billed"]) - Decimal(row["deduction"]), Decimal(row["payable"])
+            )
+
+    def test_exhausted_cover(self):
+        claim, policy = packet(plan="SENIOR")
+        result = adjudicate(
+            claim, policy, reconcile(claim, policy), Evidence(remaining_cover=0), network=False
+        )
+        self.assertEqual((result["decision"], result["payable_amount"]), ("reject", "0.00"))
+        self.assertEqual(result["lines"][0]["copay"], "0.00")
+
+    def test_marked_overnight_duration_boundary(self):
+        claim, policy = packet(days=1, label="Day‑care")
+        for hours, decision in (("23.99", "approve"), ("24", "query"), ("24.01", "query")):
+            with self.subTest(hours=hours):
+                result = adjudicate(
+                    claim,
+                    policy,
+                    reconcile(claim, policy),
+                    Evidence(stay_hours=hours),
+                    network=True,
+                )
+                self.assertEqual(result["claim_type"], "daycare")
+                self.assertEqual(result["decision"], decision)
+
+    def test_procedure_alias_keeps_waiting_period_and_limit(self):
+        treatment = "Phacoemulsification"
+        self.assertEqual(price(treatment=treatment, start="2026-01-01")["decision"], "reject")
+        self.assertEqual(
+            price(treatment=treatment, plan="SENIOR", network=False)["payable_amount"], "21000.00"
+        )
+
+    def test_discharge_marker_only(self):
+        claim, policy = packet(days=1)
+        claim.pages[0].stay_label = "Day care"
+        self.assertFalse(m7.is_daycare(claim))
+        claim.pages[1].diagnosis = "Day care dialysis"
+        self.assertTrue(m7.is_daycare(claim))
 
     def test_unknown(self):
         self.assertEqual(price(network=None)["decision"], "query")

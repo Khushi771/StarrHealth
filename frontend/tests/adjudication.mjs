@@ -53,6 +53,23 @@ try {
         result: {
           ...data.result,
           ...report,
+          adjudication: {
+            ...report.adjudication,
+            deduction_order: [
+              "excluded",
+              "prorated",
+              "sub_limit",
+              "annual_limit",
+              "copay",
+            ],
+            lines: [
+              {
+                ...report.adjudication.lines[0],
+                annual_limit: "20000",
+                copay: "9000",
+              },
+            ],
+          },
           policy_evidence: {
             ...report.policy_evidence,
             wording_sha256: "wrong",
@@ -66,6 +83,11 @@ try {
   await page.getByText(/Verified policy wording unavailable/).waitFor();
   await page.getByText(/Officer decision/).waitFor();
   assert.equal(await page.locator("blockquote").count(), 0);
+  const summary = page.locator(".payable").locator("..");
+  assert.match(await summary.innerText(), /Annual limit.*Co-pay/s);
+  const charge = page.locator(".charge").first();
+  await charge.locator("summary").click();
+  assert.match(await charge.innerText(), /Annual limit.*Co-pay/s);
   assert.deepEqual(errors, []);
   console.log("Adjudication checks passed");
 } finally {

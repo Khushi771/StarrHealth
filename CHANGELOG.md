@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-12-26 — M7 adjudication corrections
+
+- Apply combined co-pay last for admissions from 1 January 2027 so the officer
+  sees the correct payment when annual cover is limited. Show the same order
+  in claim and line breakdowns. Earlier admissions keep the original rules.
+- Apply cataract waiting periods and limits to phacoemulsification. Recognize
+  day-care labels in discharge diagnoses and with Unicode hyphens. Route
+  conflicting stays of 24 hours or more to review.
+- Replayed 60 saved claims with identical results. Added tests for the date
+  and duration boundaries, exhausted cover and multi-line paise allocation.
+
 ## 2026-12-25 — M7 · Starr Health 2027 endorsement
 
 Starr Health approved day-care coverage and additional non-network cost
