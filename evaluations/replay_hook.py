@@ -12,7 +12,7 @@ from fastapi import FastAPI
 
 from app.api import evaluation
 from app.db import claims
-from app.schemas.claim import Extraction
+from app.schemas.claim import PageExtraction
 from app.schemas.policy import Policy
 from app.services.deduplication import identify_pages
 from app.worker import handle
@@ -71,7 +71,7 @@ class HookReplay(DatabaseTest):
             mapping = identify_pages(job["pages"])
             self.assertEqual(mapping.summary(), saved["deduplication"])
             extract.return_value = (
-                Extraction.model_validate(saved["extraction"]),
+                PageExtraction.model_validate(saved["extraction"]).consolidate(len(job["pages"])),
                 saved["usage"],
                 mapping,
             )

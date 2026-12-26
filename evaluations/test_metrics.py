@@ -4,6 +4,7 @@ import httpx
 
 from evaluations.hook import poll, validate_result
 from evaluations.metrics import evaluate, latency
+from evaluations.score_rules import rounding_comparison
 
 FIELDS = dict(
     patient_name="Example Member",
@@ -45,6 +46,16 @@ class MetricTests(unittest.TestCase):
         metrics = evaluate(GOLD, {"A": result}, adjudicated=True)["adjudication"]
         self.assertEqual(metrics["mae_inr"], 0.05)
         self.assertEqual(metrics["confusion_matrix"]["query"]["partial"], 1)
+
+    def test_rounding_diagnostic_excludes_later_caps(self):
+        line = dict(
+            billed="10", prorated="4.40", payable="5.60", annual_limit="0", sub_limit="0", copay="0"
+        )
+        ruling = dict(lines=[line, line], room_factor="0.56", payable_amount="11.20")
+        capped = dict(ruling, lines=[dict(line, sub_limit="1")])
+        gold = [dict(claim_id=key, payable_amount=12) for key in ("A", "B")]
+        counts = rounding_comparison(gold, {"A": ruling, "B": capped})
+        self.assertEqual(counts, dict(eligible=1, paise=0, whole_claim=0, prorated_lines=1))
 
     def test_percentiles(self):
         self.assertEqual(latency(range(1, 21)), dict(samples=20, p50=10.5, p95=19))

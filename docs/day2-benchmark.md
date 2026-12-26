@@ -119,3 +119,21 @@ print("Review", sum(row["review"] for row in rows.values()))
 print("Identity alerts", [k for k,v in rows.items() if "name_age_mismatch" in v["fraud_flags"]])
 PY
 ```
+
+### Day 5 extraction safeguards
+
+Blank text observations count as missing. A discharge summary has priority
+for stay dates, followed by the hospital bill, then other observations in
+page order. A lab or prescription page cannot supply the hospital invoice
+number or total. Its observations remain available as context.
+
+A malformed structured response, missing page, or invalid charge reference
+gets one correction request within the worker deadline. The second request
+uses the same images and a fixed format reminder. Token counters include
+both responses on successful recovery. Valid conflicting evidence does not
+trigger another model call. Only local image matching can mark duplicates.
+
+The 10-page and 40-page tests render synthetic PDFs, deduplicate the images
+and simulate an incomplete Gemini response followed by a complete response.
+They exercise page handling and recovery. Live OCR quality for large scans
+remains unverified. Packets above the 12 MiB rendered limit are rejected.

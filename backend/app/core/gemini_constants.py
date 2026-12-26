@@ -15,6 +15,10 @@ PAGE_TEXT_FIELDS = (
     "subtype",
     "stay_label",
 )
+PAGE_RETRY_PROMPT = """
+The previous response failed validation. Return valid JSON for all {count} input images.
+Number pages 1 through {count} exactly once in order. Each charge must reference a bill page.
+Use null for unreadable fields. Keep inconsistent printed values unchanged."""
 EXTRACTION_VERSION = "pages-v5"
 ELIGIBILITY_DATES = ("illness_onset", "continuous_from")
 ELIGIBILITY_TIMES = ("admission_time", "discharge_time")

@@ -87,6 +87,21 @@ class ReconciliationTests(unittest.TestCase):
         self.assertEqual(report["billed_minus_lines"], "25")
         self.assertEqual(report["conflicts"], ["discharge_date", "total_billed"])
 
+    def test_matching_documents_can_still_be_impossible(self):
+        for page in self.packet.pages:
+            page.discharge_date = date(2026, 4, 29)
+        self.packet.pages[0].days = 1
+        self.packet.lines[0].amount = 125
+        result = self.check_packet()
+        report = result["reconciliation"]
+        self.assertEqual(report["fields"]["discharge_date"]["value"], "2026-04-29")
+        self.assertEqual(report["impossible_date_pages"], [1, 2])
+        self.assertEqual(report["fields"]["total_billed"]["value"], "150")
+        self.assertEqual(result["line_total"], "125")
+        self.assertEqual(report["billed_minus_lines"], "25")
+        self.assertCountEqual(result["fraud_flags"], ["total_mismatch", "impossible_dates"])
+        self.assertTrue(report["requires_review"])
+
     def test_copies_excluded(self):
         result = self.packet.consolidate(2)
         result.pages.append(

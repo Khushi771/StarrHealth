@@ -1,8 +1,10 @@
+import { ClaimUpload } from "./ClaimUpload";
 import { Operations } from "./Operations";
 import "./operations.css";
 import { useState, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import {
+  Upload,
   Layers,
   ChartNoAxesCombined,
   Files,
@@ -54,10 +56,12 @@ const cards = [
   ["flagged", "Flagged claims", Flag, { flagged: "true" }],
 ] as const;
 function App() {
+  const [uploading, setUploading] = useState(false);
   const [officer, setOfficer] = useState("");
   const [route, setRoute] = useState(location.hash);
   useEffect(() => {
     const navigate = () => {
+      setUploading(false);
       setRoute(location.hash);
       window.scrollTo(0, 0);
     };
@@ -167,7 +171,7 @@ function App() {
         />
       ) : (
         <main className="wrap">
-          <div className="heading">
+          <div className="heading queueHeading">
             <h1>Claims queue</h1>
             <div
               className="sync"
@@ -180,10 +184,24 @@ function App() {
                   ? "Updated " + updated.toLocaleTimeString("en-IN")
                   : "Connecting…"}
             </div>
-            <button className="refresh" onClick={refresh} disabled={busy}>
+            <button
+              className="queueRefresh"
+              aria-label="Refresh"
+              onClick={refresh}
+              disabled={busy}
+            >
               <RefreshCw size={15} className={busy ? "spin" : ""} />
-              Refresh
+              <span>Refresh</span>
             </button>
+            <button className="refresh" onClick={() => setUploading(true)}>
+              <Upload size={16} /> Upload claim
+            </button>
+            {uploading && (
+              <ClaimUpload
+                close={() => setUploading(false)}
+                refresh={refresh}
+              />
+            )}
           </div>
           <div className="cards">
             {cards.map(([key, title, Icon, preset]) => (

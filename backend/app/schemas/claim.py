@@ -4,7 +4,7 @@ from decimal import Decimal
 
 from pydantic import BaseModel, NonNegativeInt, PositiveInt, field_validator
 
-from app.core.gemini_constants import CATEGORIES, DOCUMENT_TYPES, FIELDS
+from app.core.gemini_constants import CATEGORIES, DOCUMENT_TYPES, FIELDS, PAGE_TEXT_FIELDS
 from app.core.reconciliation_constants import BILL_FIELDS
 
 
@@ -33,6 +33,13 @@ class Page(BaseModel):
     daily_room_rent: Decimal | None = None
     days: NonNegativeInt | None = None
     total_billed: Decimal | None = None
+
+    @field_validator(*PAGE_TEXT_FIELDS, mode="before")
+    @classmethod
+    def empty_as_missing(cls, value):
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
 
     @field_validator("eligibility", mode="before")
     @classmethod
@@ -66,12 +73,14 @@ def comparable_source(page: Page, field: str) -> bool:
         and re.fullmatch(r"IP[- ]?\d+", (page.bill_number or "").strip(), re.IGNORECASE)
     ):
         return False
-    # A diagnostic lab or prescribing clinic may differ from the admitting hospital.
-    return field != "hospital_name" or page.document_type in {"bill", "discharge"}
+    # A lab or pharmacy receipt is not the admitting hospital's final invoice.
+    if field in BILL_FIELDS:
+        return page.document_type in {"bill", "discharge"}
+    return True
 
 
 def select_page(pages: list[Page], field: str) -> Page | None:
-    """Use the first authoritative observation, falling back to packet order."""
+    """Prefer the authoritative document, then the hospital bill for stay dates."""
     preferred = preferred_document(field)
     fallback = None
     for page in pages:
@@ -81,7 +90,11 @@ def select_page(pages: list[Page], field: str) -> Page | None:
             continue
         if page.document_type == preferred:
             return page
-        if fallback is None:
+        if fallback is None or (
+            field in ("admission_date", "discharge_date")
+            and page.document_type == "bill"
+            and fallback.document_type != "bill"
+        ):
             fallback = page
     return fallback
 

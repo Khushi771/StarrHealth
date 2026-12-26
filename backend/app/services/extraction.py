@@ -5,26 +5,49 @@ from decimal import Decimal
 import httpx
 
 from app.core.gemini import page_payload, worker_settings
-from app.core.gemini_constants import GEMINI_URL
+from app.core.gemini_constants import GEMINI_URL, PAGE_RETRY_PROMPT
 from app.schemas.claim import Extraction, PageExtraction
 from app.services.deduplication import PageMap, identify_pages
 
 
+def parse_packet(text: str, count: int) -> Extraction:
+    packet = PageExtraction.model_validate(json.loads(text, parse_float=Decimal))
+    if any(page.duplicate_of is not None for page in packet.pages):
+        raise ValueError("Only local page matching can mark duplicates")
+    result = packet.consolidate(count)
+    result.validate_pages(count)
+    return result
+
+
 async def extract(http: httpx.AsyncClient, key: str, pages: list[bytes]) -> tuple[Extraction, dict]:
     settings = worker_settings()
-    response = await http.post(
-        GEMINI_URL.format(model=settings.model),
-        headers={"x-goog-api-key": key},
-        json=page_payload(pages),
-        timeout=settings.timeout_seconds,
-    )
-    response.raise_for_status()
-    body = response.json()
-    text = body["candidates"][0]["content"]["parts"][-1]["text"]
-    packet = PageExtraction.model_validate(json.loads(text, parse_float=Decimal))
-    result = packet.consolidate(len(pages))
-    result.validate_pages(len(pages))
-    return result, body["usageMetadata"]
+    payload = page_payload(pages)
+
+    async def request():
+        response = await http.post(
+            GEMINI_URL.format(model=settings.model),
+            headers={"x-goog-api-key": key},
+            json=payload,
+            timeout=settings.timeout_seconds,
+        )
+        response.raise_for_status()
+        body = response.json()
+        text = body["candidates"][0]["content"]["parts"][-1]["text"]
+        return text, body["usageMetadata"]
+
+    text, usage = await request()
+    try:
+        return parse_packet(text, len(pages)), usage
+    except ValueError:
+        # Retry malformed structure once. Conflicting document evidence is valid.
+        payload["contents"][0]["parts"][0]["text"] += PAGE_RETRY_PROMPT.format(count=len(pages))
+
+    text, retry_usage = await request()
+    for name, value in retry_usage.items():
+        if name.endswith("TokenCount") and isinstance(value, int):
+            usage[name] = usage.get(name, 0) + value
+    usage["validation_retries"] = 1
+    return parse_packet(text, len(pages)), usage
 
 
 def restore_sources(result: Extraction, mapping: PageMap) -> Extraction:

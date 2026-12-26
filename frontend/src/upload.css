@@ -1,0 +1,160 @@
+dialog.uploadDialog.confirmation {
+  width: min(550px, calc(100vw - 28px));
+  padding: clamp(16px, 4vw, 26px);
+}
+dialog.uploadDialog .dialogTop h2 {
+  margin: 0 0 10px;
+}
+.uploadDialog fieldset {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  min-width: 0;
+}
+.uploadDialog fieldset > :nth-child(n + 3) {
+  grid-column: 1/-1;
+}
+.uploadDialog label {
+  display: grid;
+  font-size: 13px;
+  font-weight: 600;
+  min-width: 0;
+}
+.uploadDialog input,
+.uploadDialog select {
+  width: 100%;
+  font-weight: 450;
+  font-size: 14px;
+}
+.uploadDialog small {
+  font-weight: 450;
+  color: var(--muted);
+  line-height: 1.5;
+}
+.uploadDialog .dropFiles {
+  flex-direction: column;
+  padding: 22px 10px;
+  border: 1.5px dashed #77bbb6;
+  background: #f5fbfa;
+  border-radius: 12px;
+  color: var(--teal);
+}
+.dropFiles > * {
+  pointer-events: none;
+}
+.dropFiles:hover,
+.dropFiles[data-over="true"] {
+  background: #e2f5f1;
+  border-color: var(--teal);
+}
+.uploadFiles {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  overflow: auto;
+  max-height: 155px;
+}
+.uploadFiles li {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+.uploadFiles li > svg {
+  color: var(--teal);
+  flex-shrink: 0;
+}
+.uploadFiles li span {
+  flex: 1;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.uploadFiles li button {
+  padding: 6px;
+  border: none;
+  color: var(--muted);
+}
+.uploadDialog .dialogButtons small {
+  margin-right: auto;
+}
+.uploadError {
+  margin-top: 12px;
+  padding: 11px 13px;
+  border-radius: 9px;
+  color: #993621;
+  background: #fff1ec;
+  line-height: 1.45;
+}
+.processingStatus {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 16px 0;
+  padding: 20px;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.processingStatus > svg {
+  flex: none;
+  color: var(--teal);
+}
+.processingStatus > div {
+  flex: 1;
+}
+.processingStatus p {
+  color: var(--muted);
+  margin: 5px 0 10px;
+}
+.stepList,
+.stepList span {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--teal);
+  font-size: 13px;
+}
+.stepList {
+  gap: 12px;
+  flex-wrap: wrap;
+}
+@media (max-width: 760px) {
+  .queueHeading .sync,
+  .queueRefresh span {
+    display: none;
+  }
+  .queueHeading {
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .queueHeading button {
+    padding-inline: 10px;
+  }
+  .queueHeading h1 {
+    font-size: 22px;
+  }
+  .processingStatus {
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 490px) {
+  .uploadDialog fieldset {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .uploadDialog .dialogButtons small {
+    width: 100%;
+  }
+  .uploadDialog .dialogButtons {
+    gap: 8px;
+    margin-top: 14px;
+  }
+  .uploadDialog .dialogButtons button {
+    flex: auto;
+    padding-inline: 9px;
+  }
+}

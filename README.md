@@ -675,6 +675,27 @@ To exercise the compiled Docker UI on a populated database, run
 The browser test uses live local reads and simulates active processing for
 the polling check. It does not modify claims.
 
+### Day 5 · Upload a claim
+
+Choose **Upload claim** in the claims queue. Enter a unique claim ID and the
+policy number. Both accept 1–64 letters, digits, hyphens or underscores.
+Choose the hospital network status or leave it unknown for directory lookup.
+Drop or browse for synthetic PDF, JPEG and PNG files. Check their order and
+remove unwanted files before selecting **Upload and process**. The API limits
+each packet to 40 pages and 12 MiB, both before and after rendering. Uploads
+can incur Gemini charges.
+
+The workbench opens the claim immediately and polls every two seconds while
+queued or processing. Completed policy and extraction steps appear as they
+are saved. You can leave the page and reopen it from the queue. If processing
+fails, use **Retry processing** to reuse the uploaded packet. If the initial
+connection drops, resubmit the same ID, policy, network choice and ordered
+files. Different inputs for an existing ID return a conflict.
+
+Run `WORKBENCH_PORT=8080 node tests/upload.mjs` from `frontend/` with the
+synthetic day2-CLM001 fixture loaded. The test intercepts upload and retry
+requests and simulates the status changes.
+
 ### Day 4 · Claim detail
 
 Choose **Open** on a queue row. Select a page number next to a field or bill

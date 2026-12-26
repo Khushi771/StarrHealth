@@ -62,3 +62,21 @@ than billed, so the written full-payment rule classified all six as partial.
 For example CLM001 pays ₹51,300 against ₹51,950 billed. Overall agreement
 was 14/20. No gold rejections are available. Preserve this discrepancy until
 the organizer specifies how reduced payments should be classified.
+
+### Day 5 rounding investigation
+
+Run `python -m evaluations.score_rules` after the replay above. The
+`rounding_exact_matches` report isolates the six labelled claims with room
+proration and no subsequent sub-limit, annual cap or co-pay deduction.
+This avoids confusing the allocation of a later cap with room proration.
+
+| Calculation | Exact matches in that group |
+|---|---|
+| Current paise allocation | 0/6 |
+| Round the final total to whole rupees | 4/6 |
+| Round each prorated line to whole rupees before summing | 6/6 |
+
+For CLM010 and CLM015, the two affected fractional charges round to ₹1,778
+and ₹2,667. Rounding the combined amount gives ₹4,444 instead of ₹4,445.
+Line rounding is a hypothesis based on six examples. Confirm settlement
+precision with Starr before changing the rules or any historical decisions.

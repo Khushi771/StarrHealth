@@ -1,4 +1,5 @@
 import { CircleCheck, Info } from "lucide-react";
+import { ProcessingStatus } from "./ProcessingStatus";
 import { AssignClaim } from "./AssignClaim";
 import { AuditTrail } from "./AuditTrail";
 import { OfficerActions } from "./OfficerActions";
@@ -39,6 +40,7 @@ type Extraction = {
   sources: Record<string, number | null>;
 };
 export type Detail = Claim & {
+  saved_steps?: string[];
   revision: number;
   preview?: Report;
   pages: SourcePage[];
@@ -303,7 +305,7 @@ export function ClaimDetail({
               )}
               <button
                 className="refresh actionTrigger"
-                disabled={!claim.owner}
+                disabled={!claim.owner || claim.status !== "ready"}
                 title={claim.owner ? undefined : "Assign this claim first"}
                 popoverTarget="officerActions"
               >
@@ -387,11 +389,22 @@ export function ClaimDetail({
               claim.policy_number,
               claim.hospital_name,
               claim.claim_type && label(claim.claim_type),
-              money(claim.total_billed) + " billed",
+              claim.total_billed != null &&
+                money(claim.total_billed) + " billed",
             ]
               .filter(Boolean)
               .join("   ·   ")}
           </div>
+          {claim.status !== "ready" && (
+            <ProcessingStatus
+              claim={claim}
+              officer={officer}
+              reload={() => {
+                retry((n) => n + 1);
+                refreshQueue();
+              }}
+            />
+          )}
           <div className="split">
             <DocumentViewer
               pages={claim.pages}

@@ -3,10 +3,12 @@ import unittest
 from unittest.mock import patch
 
 import httpx
+import pymupdf
 from pydantic import ValidationError
 
 from app.schemas.claim import PageExtraction
-from app.services.extraction import extract
+from app.services.documents import prepare
+from app.services.extraction import extract, extract_unique
 
 
 def packet():
@@ -87,3 +89,80 @@ class PageTests(unittest.IsolatedAsyncioTestCase):
             data[key][0][field] = "unknown"
             with self.assertRaises(ValidationError):
                 PageExtraction.model_validate(data)
+
+    def test_blank_preferred_values_and_secondary_receipt(self):
+        data = packet()
+        data["pages"][1].update(patient_name="  ", discharge_date="", total_billed=None)
+        data["pages"][0].update(total_billed=None)
+        data["pages"][3].update(total_billed=800, bill_number="RX123")
+        result = PageExtraction.model_validate(data).consolidate(5)
+        self.assertEqual((result.patient_name, result.sources["patient_name"]), ("A", 1))
+        self.assertIsNone(result.total_billed)
+        self.assertIsNone(result.sources["total_billed"])
+        self.assertEqual(result.pages[3].total_billed, 800)
+
+    def test_bill_dates_precede_incidental_dates(self):
+        data = packet()
+        data["pages"][0], data["pages"][3] = data["pages"][3], data["pages"][0]
+        data["pages"][0].update(page_number=1, discharge_date="2026-05-15")
+        data["pages"][3].update(page_number=4, discharge_date="2026-05-03")
+        data["lines"][0]["page"] = 4
+        result = PageExtraction.model_validate(data).consolidate(5)
+        self.assertEqual(result.sources["discharge_date"], 4)
+
+    @patch.dict("os.environ", {"GEMINI_MODEL": "gemini-test"})
+    async def test_validation_retry_and_token_accounting(self):
+        for count in (10, 40):
+            with self.subTest(count=count):
+                await self.check_retry(count)
+
+    async def check_retry(self, count):
+        data = packet()
+        data["pages"].extend(
+            dict(page_number=i, document_type="other") for i in range(6, count + 1)
+        )
+        with pymupdf.open() as pdf:
+            for i in range(count):
+                page = pdf.new_page(width=240, height=180)
+                page.insert_text((20, 30), f"Synthetic claim page {i + 1}")
+            pages, sources = prepare([("packet.pdf", pdf.tobytes())])
+        self.assertEqual(sources[-1]["page"], count)
+        requests = []
+
+        def respond(request):
+            parts = json.loads(request.content)["contents"][0]["parts"]
+            requests.append(parts[0]["text"])
+            self.assertEqual(len(parts), count + 1)
+            content = {"parts": [{"text": json.dumps(packet() if len(requests) == 1 else data)}]}
+            return httpx.Response(
+                200,
+                json={
+                    "candidates": [{"content": content}],
+                    "usageMetadata": {"promptTokenCount": 100, "candidatesTokenCount": 50},
+                },
+            )
+
+        async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+            result, usage, mapping = await extract_unique(client, "fake", pages)
+        self.assertEqual(len(mapping.originals), count)
+        self.assertEqual(len(result.pages), count)
+        self.assertEqual(len(requests), 2)
+        self.assertIn(f"all {count} input images", requests[1])
+        self.assertEqual(usage["promptTokenCount"], 200)
+        self.assertEqual(usage["candidatesTokenCount"], 100)
+
+    @patch.dict("os.environ", {"GEMINI_MODEL": "gemini-test"})
+    async def test_malformed_output_stops_after_one_retry(self):
+        requests = []
+
+        def respond(request):
+            requests.append(request)
+            return httpx.Response(
+                200,
+                json={"candidates": [{"content": {"parts": [{"text": "{"}]}}], "usageMetadata": {}},
+            )
+
+        async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+            with self.assertRaises(ValueError):
+                await extract(client, "fake", [b"image"])
+        self.assertEqual(len(requests), 2)
